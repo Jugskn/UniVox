@@ -1,0 +1,10 @@
+# CI overrides: no host ports (so CI never collides with a developer's running stack or
+# the native PostgreSQL on 5432) and no mail bind mount. Use with a unique
+# COMPOSE_PROJECT_NAME and UNIVOX_IMAGE_TAG per run.
+services:
+  db:
+    ports: !reset []
+  api:
+    ports: !reset []
+    volumes: !reset
+      - ./backend:/app

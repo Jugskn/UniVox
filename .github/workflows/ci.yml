@@ -1,0 +1,76 @@
+# UniVox CI — backend (Phase 1). Runs on a self-hosted runner (ITSD 85 requirement).
+# No deployment steps. A green run is the required gate for any future production deploy
+# (D-004); deploy wiring is decided in Phase 7.
+#
+# Every step is a single docker/compose command, so it behaves the same under PowerShell
+# (Windows runner) and bash (Linux runner), and can be run by hand: see docs/CI.md.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend lint, tests and checks
+    runs-on: [self-hosted]
+    timeout-minutes: 30
+    env:
+      COMPOSE_PROJECT_NAME: univox-ci-${{ github.run_id }}
+      COMPOSE_FILE: docker-compose.yml${{ runner.os == 'Windows' && ';' || ':' }}docker-compose.ci.yml
+      UNIVOX_IMAGE_TAG: ci-${{ github.run_id }}
+      # CI-only placeholders; real secrets never appear in CI for Phase 1.
+      POSTGRES_PASSWORD: ci-only-db-password
+      DJANGO_SECRET_KEY: ci-only-secret-key-not-for-production
+      UNIVOX_PARTICIPATION_GUARD_KEY: ci-only-guard-key
+      UNIVOX_OTP_HASH_KEY: ci-only-otp-key
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Repository hygiene (no secrets or local env files)
+        run: docker run --rm -v "${{ github.workspace }}:/repo:ro" -w /repo python:3.13-slim python scripts/ci/check_repo_hygiene.py
+
+      - name: Build backend image
+        run: docker compose build migrate
+
+      - name: Lint (ruff)
+        run: docker compose run --rm --no-deps -T api ruff check .
+
+      - name: Format check (ruff)
+        run: docker compose run --rm --no-deps -T api ruff format --check .
+
+      - name: Migrations are up to date
+        run: docker compose run --rm -T api python manage.py makemigrations --check --dry-run
+
+      - name: Migrations apply to an empty database
+        run: docker compose run --rm -T api python manage.py migrate --noinput
+
+      - name: Tests with coverage
+        run: docker compose run --rm -T -e DJANGO_SETTINGS_MODULE=config.settings.test api pytest -p no:cacheprovider --cov --cov-report=term --cov-fail-under=90
+
+      - name: OpenAPI schema validates with no warnings
+        run: docker compose run --rm --no-deps -T api python manage.py spectacular --validate --fail-on-warn --file /tmp/openapi.yml
+
+      - name: Django deploy checks against production settings
+        run: docker compose run --rm --no-deps -T -e DJANGO_SETTINGS_MODULE=config.settings.prod -e DJANGO_ALLOWED_HOSTS=api.example.invalid api sh scripts/deploy_check.sh
+
+      - name: Dependency vulnerability audit (pip-audit)
+        run: docker compose run --rm --no-deps -T api pip-audit --cache-dir /tmp/pip-audit --strict
+
+      - name: Tear down CI containers and volumes
+        if: always()
+        run: docker compose down -v --remove-orphans
+
+      - name: Remove CI image
+        if: always()
+        run: docker image rm -f univox-api:ci-${{ github.run_id }}

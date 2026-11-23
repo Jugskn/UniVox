@@ -8,11 +8,12 @@
 > GitHub repository creation, and system-level installs.
 > See `docs/DECISIONS.md` for the decisions referenced as D-xxx.
 
-Legend: `[ ]` not started · `[~]` in progress · `[x]` done and owner-accepted
+Legend: `[ ]` not started · `[~]` implemented and verified, awaiting owner acceptance ·
+`[x]` done and owner-accepted
 
 ---
 
-## M1.0 — Environment verification and local Git preparation `[x]`
+## M1.0 — Environment verification and local Git preparation `[~]`
 **Tasks**
 - [x] Read-only checks of Docker, Compose, WSL2, Git, Node, the PostgreSQL port and disk
       space (2026-11-23; results are in the session report).
@@ -34,19 +35,21 @@ owner kept the Git files (N-1) and chose what goes in the first commit; D-021 ap
 - `git status` is clean after the approved commit, and no secrets are tracked.
 - The host-port plan avoids 5432 (native PG17 service).
 
-## M1.1 — Django skeleton, Docker Compose, health checks, OpenAPI, test foundation `[ ]`
+## M1.1 — Django skeleton, Docker Compose, health checks, OpenAPI, test foundation `[~]`
 **Tasks**
-- [ ] `backend/` Django 5.2 project on Python 3.13, with settings split for dev, test
+- [x] `backend/` Django 5.2 project on Python 3.13, with settings split for dev, test
       and prod, all read from the environment.
-- [ ] `.env.example` with placeholders only.
-- [ ] `docker-compose.yml`: `db` (postgres:17) and `api`, with the DB on a non-5432 host port
+- [x] `.env.example` with placeholders only.
+- [x] `docker-compose.yml`: `db` (postgres:17) and `api`, with the DB on a non-5432 host port
       or not exposed.
-- [ ] Liveness `/api/v1/health/live` and readiness `/api/v1/health/ready` (checks the DB).
-- [ ] OpenAPI schema and docs UI under `/api/v1/schema/`.
-- [ ] Consistent error-response contract, and a pagination default.
-- [ ] Test runner (pytest-django), coverage, lint/format (ruff), and dependency pinning.
-- [ ] Security baseline: `DEBUG` off by default, explicit `ALLOWED_HOSTS`, explicit CORS
+- [x] Liveness `/api/v1/health/live` and readiness `/api/v1/health/ready` (checks the DB).
+- [x] OpenAPI schema and docs UI under `/api/v1/schema/`.
+- [x] Consistent error-response contract, and a pagination default.
+- [x] Test runner (pytest-django), coverage, lint/format (ruff), and dependency pinning.
+- [x] Security baseline: `DEBUG` off by default, explicit `ALLOWED_HOSTS`, explicit CORS
       allow-list, secure-cookie settings for prod.
+
+Evidence: `docker compose up -d --wait` → db and api healthy; `/health/ready` 200 with the DB up and 503 with the DB stopped (live check); schema validates with `--fail-on-warn`; ruff clean. Commit `4b827a8`.
 
 **Acceptance criteria**
 - `docker compose up` starts healthy services, and `/health/ready` returns 200 with the DB up
@@ -55,18 +58,20 @@ owner kept the Git files (N-1) and chose what goes in the first commit; D-021 ap
 - The test suite runs in a container and passes, and lint passes.
 - No secrets are in the repository.
 
-## M1.2 — Accounts, OTP registration, password authentication, recovery `[ ]`
+## M1.2 — Accounts, OTP registration, password authentication, recovery `[~]`
 **Prerequisite:** decide the authentication mechanism first (D-021).
 **Tasks**
-- [ ] Custom user model with normalized, unique institutional email.
-- [ ] Exact `@cmu.edu.ph` domain validation.
-- [ ] Registration flow: request OTP → verify OTP → set password → account active.
-- [ ] OTP storage: hashed, purpose-scoped (register/recover), expiring, single-use, with
+- [x] Custom user model with normalized, unique institutional email.
+- [x] Exact `@cmu.edu.ph` domain validation.
+- [x] Registration flow: request OTP → verify OTP → set password → account active.
+- [x] OTP storage: hashed, purpose-scoped (register/recover), expiring, single-use, with
       limits on attempts and resends; uses a constant-time comparison.
-- [ ] Login and logout, with throttling, and password validation (Django validators).
-- [ ] Password recovery by OTP, which invalidates existing sessions and tokens on reset.
-- [ ] Enumeration-resistant responses for register, recover and login.
-- [ ] Mock email backend in development; email sending sits behind an interface.
+- [x] Login and logout, with throttling, and password validation (Django validators).
+- [x] Password recovery by OTP, which invalidates existing sessions and tokens on reset.
+- [x] Enumeration-resistant responses for register, recover and login.
+- [x] Mock email backend in development; email sending sits behind an interface.
+
+Evidence: `tests/test_auth.py` (47 tests): domain, look-alike, subdomain and homoglyph rejection, OTP expiry, reuse, lockout, resend cap, ticket single-use, recovery ending old sessions, enumeration-neutral responses, CSRF on anonymous login, throttling. Commit `b44278b`.
 
 **Acceptance criteria**
 - Tests cover: wrong domain, look-alike and subdomain rejection, OTP expiry, reuse,
@@ -74,15 +79,17 @@ owner kept the Git files (N-1) and chose what goes in the first commit; D-021 ap
 - Unverified users cannot log in.
 - No plain-text OTP or password is stored or logged.
 
-## M1.3 — Membership records, colleges, CSV import, synthetic data `[ ]`
+## M1.3 — Membership records, colleges, CSV import, synthetic data `[~]`
 **Tasks**
-- [ ] `College` model and administrator-managed `MembershipRecord`: institutional email or
+- [x] `College` model and administrator-managed `MembershipRecord`: institutional email or
       ID, member type `STUDENT`/`FACULTY`, college, year level (students only), and status.
-- [ ] Link accounts to membership records. Eligibility reads only from records.
-- [ ] Admin CRUD API with filtering, sorting and pagination.
-- [ ] CSV import: validation, a dry-run preview, row-level error report, idempotent upsert,
+- [x] Link accounts to membership records. Eligibility reads only from records.
+- [x] Admin CRUD API with filtering, sorting and pagination.
+- [x] CSV import: validation, a dry-run preview, row-level error report, idempotent upsert,
       size and type limits, and formula-injection-safe handling.
-- [ ] Management command that generates synthetic demo data (fictional names and emails).
+- [x] Management command that generates synthetic demo data (fictional names and emails).
+
+Evidence: `tests/test_memberships.py` (31 tests): idempotent CSV, dry run, malformed rows reported, formula injection, file limits, admin-only, self-declared attributes ignored. Commit `7d9608d`.
 
 **Acceptance criteria**
 - Self-declared attributes cannot change eligibility (tested).
@@ -90,14 +97,16 @@ owner kept the Git files (N-1) and chose what goes in the first commit; D-021 ap
 - Malformed rows are reported and skipped, not silently applied.
 - Only administrators can import or edit records.
 
-## M1.4 — Roles, permissions, audit logging `[ ]`
+## M1.4 — Roles, permissions, audit logging `[~]`
 **Tasks**
-- [ ] Roles: Participant, Survey Creator (scoped per organization), Administrator.
-- [ ] DRF permission classes and object-level checks, with deny-by-default.
-- [ ] Append-only `AuditEvent`: actor, action, target, timestamp, request metadata, and a
+- [x] Roles: Participant, Survey Creator (scoped per organization), Administrator.
+- [x] DRF permission classes and object-level checks, with deny-by-default.
+- [x] Append-only `AuditEvent`: actor, action, target, timestamp, request metadata, and a
       minimal-PII payload.
-- [ ] Audit every admin and security-relevant action.
-- [ ] Admin endpoints to read the audit log, read-only and paginated.
+- [x] Audit every admin and security-relevant action.
+- [x] Admin endpoints to read the audit log, read-only and paginated.
+
+Evidence: `tests/test_audit_roles.py` (14) and `tests/test_permission_matrix.py`: 55 endpoint rows × 4 roles = 220 cases, plus a route-completeness check; the DB trigger blocks UPDATE. Commit `9b086d8`.
 
 **Acceptance criteria**
 - A permission matrix test covers every Phase 1 endpoint × role (anonymous, participant,
@@ -105,28 +114,32 @@ owner kept the Git files (N-1) and chose what goes in the first commit; D-021 ap
 - Audit events cannot be edited or deleted through the API.
 - Role changes are audited.
 
-## M1.5 — Organizations, accreditation requests, creator assignments `[ ]`
+## M1.5 — Organizations, accreditation requests, creator assignments `[~]`
 **Tasks**
-- [ ] Models: `Organization`, `AccreditationRequest` (reference number, status, reviewer,
+- [x] Models: `Organization`, `AccreditationRequest` (reference number, status, reviewer,
       reason, timestamps), and `OrganizationRepresentative` (role history with
       start and end dates).
-- [ ] A verified member submits a request. An admin approves or rejects it with a reason.
-- [ ] Admin assigns or revokes creator access. Revoking accreditation ends creator access.
-- [ ] Duplicate and pending-request constraints.
+- [x] A verified member submits a request. An admin approves or rejects it with a reason.
+- [x] Admin assigns or revokes creator access. Revoking accreditation ends creator access.
+- [x] Duplicate and pending-request constraints.
+
+Evidence: `tests/test_organizations.py` (21 tests): lifecycle, no self-approval (API + DB), no self-assignment (API + DB), revocation ends access, history kept, re-accreditation, audits. Commit `127dfa6`.
 
 **Acceptance criteria**
 - Tests cover the request lifecycle, including no self-approval, no self-granted creator
   access, revocation effects, history kept, and every decision audited.
 
-## M1.6 — Retention and account-withdrawal foundation `[ ]`
+## M1.6 — Retention and account-withdrawal foundation `[~]`
 **Tasks**
-- [ ] Retention policy configuration holding the D-013 defaults.
-- [ ] Idempotent cleanup management commands with `--dry-run` and summary output, for
+- [x] Retention policy configuration holding the D-013 defaults.
+- [x] Idempotent cleanup management commands with `--dry-run` and summary output, for
       unverified accounts, expired OTPs and audit events older than 12 months.
-- [ ] Account withdrawal flow: confirm by password or OTP, deactivate and remove the
+- [x] Account withdrawal flow: confirm by password or OTP, deactivate and remove the
       account's PII, audit the event, and keep a non-reversible keyed participation-guard
       identifier so a re-registered account can be matched (D-012).
-- [ ] Hooks or stubs for the survey-dependent rules, which Phase 3 completes.
+- [x] Hooks or stubs for the survey-dependent rules, which Phase 3 completes.
+
+Evidence: `tests/test_privacy.py` (12 tests): dry run, idempotent second run, configurable policy, no startup cleanup, guard stable/keyed/non-reversible, withdrawal and re-registration, failing hook aborts. Commit `26076a0`.
 
 **Acceptance criteria**
 - Running each command twice gives the same result. A dry run changes nothing.
@@ -134,14 +147,16 @@ owner kept the Git files (N-1) and chose what goes in the first commit; D-021 ap
 - A withdrawn and re-registered email maps to the same guard identifier, and the guard
   cannot be reversed to the email without the server secret (tested).
 
-## M1.7 — Documentation and self-hosted CI workflow (no deployment) `[ ]`
+## M1.7 — Documentation and self-hosted CI workflow (no deployment) `[~]`
 **Tasks**
-- [ ] `docs/API.md` (Phase 1 endpoints), a setup README for PowerShell users, and updates
+- [x] `docs/API.md` (Phase 1 endpoints), a setup README for PowerShell users, and updates
       to `docs/DECISIONS.md`.
-- [ ] `.github/workflows/ci.yml` targeting `runs-on: self-hosted`: backend lint and tests in
+- [x] `.github/workflows/ci.yml` targeting `runs-on: self-hosted`: backend lint and tests in
       Docker, migration check (`makemigrations --check`), `manage.py check --deploy`
       against prod settings, and a dependency audit. No deploy steps.
-- [ ] Document runner setup and safety (private repo recommended for self-hosted runners).
+- [x] Document runner setup and safety (private repo recommended for self-hosted runners).
+
+Evidence: every workflow step was run locally with the workflow's commands in an isolated Compose project (hygiene, ruff, format, makemigrations, migrate, 357 tests at 94% coverage, OpenAPI, deploy checks, pip-audit: no known vulnerabilities).
 
 **Acceptance criteria**
 - The workflow file is valid and its steps run locally with the same commands.

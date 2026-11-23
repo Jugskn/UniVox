@@ -145,17 +145,60 @@
   proxy (D-004). If the proxy approach fails, cross-site cookies (`SameSite=None`) are **not**
   adopted silently; it goes back to the owner, together with the D-004 fallback.
 
+## Phase 1 implementation defaults (2026-11-23) — owner may revise
+These are parameter choices within approved decisions, not new architecture. Each one is
+configurable or easy to change.
+
+- **OTP (D-005):** 6 digits, 10-minute expiry, 5 wrong guesses lock the code, 60 s resend
+  cooldown, at most 5 codes per email per hour. Over-limit requests answer the same neutral
+  202. Codes are stored as HMAC-SHA256 under `UNIVOX_OTP_HASH_KEY`. Verification issues a
+  single-use, 15-minute ticket for the set-password step.
+- **Registration:** an OTP request creates an *inactive, unverified* account row; it is
+  removed after 7 days by the D-013 cleanup if never verified. A registration request for
+  an existing account sends that address a notice instead of a code.
+- **Passwords:** Argon2 hashing; Django validators, minimum length 10.
+- **Roles (M1.4):** Participant = verified account linked to an ACTIVE membership record.
+  Survey creator = active assignment in an accredited organization. Administrator = platform
+  flag, granted by another administrator or the `grant_administrator` CLI. The last
+  administrator cannot be revoked and cannot withdraw.
+- **Accreditation (D-007):** approval creates or re-accredits the organization but does
+  **not** grant creator access; an administrator assigns creators separately. A reason is
+  required for approve, reject, revoke, assign and end. Requesters see the decision and
+  reason, not the reviewer's identity.
+- **Membership records:** student year level 1–6; faculty records have none. A record's
+  institutional email cannot change. Accounts link to records by exact normalized email.
+- **Withdrawal (D-012):** the anonymized user row stays so history keeps valid foreign
+  keys. Email, name, password, sessions, OTPs and role grants are removed, and the
+  administrator-managed membership record is unlinked but kept. Audit events keep the
+  account id only, within the 12-month audit retention. The participation guard is
+  HMAC-SHA256 of the normalized email under `UNIVOX_PARTICIPATION_GUARD_KEY`. It is stored
+  alone in `AccountWithdrawal`, with no account id.
+- **Audit log:** append-only. The ORM refuses changes and a PostgreSQL trigger rejects
+  UPDATE. DELETE exists only for the retention purge. Emails appear only as keyed
+  fingerprints.
+
+## D-027 proposed policy text — Pending owner approval
+> If a member withdraws after a survey has closed, the survey's published aggregates are
+> not recalculated, because they were already released, and small groups are protected by
+> the D-029 threshold. The member's answers lose any link to the account immediately: the
+> respondent key is not linked to the account. Raw text answers are still deleted on the
+> normal 30-day schedule. The participation guard is kept so that a re-registered account
+> cannot answer the same survey again if it is reopened.
+
+Phase 3 implements whichever text the owner approves. Phase 1 provides only the
+`account_withdrawn` hook.
+
 ## Pending decisions (not covered by the restored Phase 0 list)
 
 | ID | Decision | Needed before |
 |---|---|---|
 | D-020 | Production OTP email provider (free tier, no payment method) | Phase 7 (dev uses a mock) |
-| D-022 | Push transport (Django Channels WebSockets vs. SSE) and whether Redis is needed | Phase 3 |
+| D-022 | Push transport (Django Channels WebSockets vs. SSE) and whether Redis is needed; the same choice decides the shared cache for production throttling (README, Known limitations) | Phase 3 |
 | D-023 | Cover-image object storage provider and local adapter | Phase 2 |
 | D-024 | Question-type details: multi-select, rating scale (recommended 1–5), required/optional rules, questionnaire UX | Phase 2 |
 | D-025 | Ineligible-user discovery and result-audience option set | Phase 2 |
 | D-026 | Fate of moderated public text in the 4-year archive, given raw text is deleted 30 days after closure | Phase 3 |
-| D-027 | Effect of withdrawal *after* a survey closes (aggregates already published) | M1.6 (policy text) / Phase 3 |
+| D-027 | Effect of withdrawal *after* a survey closes (aggregates already published). Proposed text below; **not approved** | Phase 3 |
 | D-028 | Keeping administrative removal records beyond the 12-month audit window for archived surveys | Phase 2 |
 | D-029 | Minimum aggregation threshold for small groups | Phase 3 |
 

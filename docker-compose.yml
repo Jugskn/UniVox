@@ -37,7 +37,7 @@ services:
     build:
       context: ./backend
       target: dev
-    image: univox-api:dev
+    image: univox-api:${UNIVOX_IMAGE_TAG:-dev}
     environment: *api-env
     volumes:
       - ./backend:/app
@@ -47,7 +47,7 @@ services:
         condition: service_healthy
 
   api:
-    image: univox-api:dev
+    image: univox-api:${UNIVOX_IMAGE_TAG:-dev}
     environment: *api-env
     volumes:
       - ./backend:/app

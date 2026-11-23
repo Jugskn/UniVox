@@ -4,8 +4,7 @@
 permission denial (a 400 validation error or a 401 invalid_credentials from a failed login
 still counts as reaching the endpoint). Denied means exactly 401 not_authenticated for
 anonymous callers and 403 permission_denied for authenticated callers without the role.
-A completeness check fails when a new API
-route is added without a row here.
+A completeness check fails when a new API route is added without a row here.
 """
 
 from __future__ import annotations
