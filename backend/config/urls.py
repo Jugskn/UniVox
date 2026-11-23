@@ -3,6 +3,9 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 api_v1 = [
     path("health/", include("apps.common.urls")),
+    path("auth/", include("apps.accounts.urls")),
+    path("admin/", include("apps.accounts.admin_urls")),
+    path("admin/", include("apps.audit.urls")),
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
     path("schema/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="schema-docs"),
 ]

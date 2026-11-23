@@ -1,0 +1,94 @@
+"""Single entry point for writing audit events."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+
+from django.conf import settings
+
+from .models import AuditEvent
+
+
+class Actions:
+    REGISTER_OTP_REQUESTED = "auth.register.otp_requested"
+    REGISTER_COMPLETED = "auth.register.completed"
+    RECOVERY_OTP_REQUESTED = "auth.recovery.otp_requested"
+    RECOVERY_COMPLETED = "auth.recovery.completed"
+    OTP_VERIFY_FAILED = "auth.otp.verify_failed"
+    OTP_LOCKED = "auth.otp.locked"
+    OTP_VERIFIED = "auth.otp.verified"
+    LOGIN_SUCCEEDED = "auth.login.succeeded"
+    LOGIN_FAILED = "auth.login.failed"
+    LOGOUT = "auth.logout"
+    PROFILE_UPDATED = "account.profile_updated"
+    ACCOUNT_WITHDRAWN = "account.withdrawn"
+    ADMIN_GRANTED = "role.administrator_granted"
+    ADMIN_REVOKED = "role.administrator_revoked"
+    COLLEGE_CREATED = "college.created"
+    COLLEGE_UPDATED = "college.updated"
+    COLLEGE_DELETED = "college.deleted"
+    MEMBERSHIP_CREATED = "membership.created"
+    MEMBERSHIP_UPDATED = "membership.updated"
+    MEMBERSHIP_DELETED = "membership.deleted"
+    MEMBERSHIP_IMPORT_PREVIEWED = "membership.import_previewed"
+    MEMBERSHIP_IMPORT_APPLIED = "membership.import_applied"
+    ACCREDITATION_REQUESTED = "accreditation.requested"
+    ACCREDITATION_WITHDRAWN = "accreditation.withdrawn"
+    ACCREDITATION_APPROVED = "accreditation.approved"
+    ACCREDITATION_REJECTED = "accreditation.rejected"
+    ORGANIZATION_UPDATED = "organization.updated"
+    ORGANIZATION_REVOKED = "organization.accreditation_revoked"
+    REPRESENTATIVE_ASSIGNED = "representative.assigned"
+    REPRESENTATIVE_ENDED = "representative.ended"
+    RETENTION_CLEANUP = "retention.cleanup_run"
+
+
+def email_fingerprint(email: str) -> str:
+    """Keyed, truncated hash: lets investigators correlate events without storing emails."""
+    digest = hmac.new(
+        settings.SECRET_KEY.encode(), f"audit-email:{email}".encode(), hashlib.sha256
+    ).hexdigest()
+    return digest[:16]
+
+
+def _client_ip(request) -> str | None:
+    if request is None:
+        return None
+    meta = getattr(request, "META", {})
+    num_proxies = settings.REST_FRAMEWORK.get("NUM_PROXIES")
+    forwarded = meta.get("HTTP_X_FORWARDED_FOR")
+    if num_proxies and forwarded:
+        parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+        if len(parts) >= num_proxies:
+            return parts[-num_proxies]
+    return meta.get("REMOTE_ADDR") or None
+
+
+def record_event(
+    action: str,
+    *,
+    actor=None,
+    target=None,
+    target_type: str = "",
+    target_id: str = "",
+    request=None,
+    payload: dict | None = None,
+) -> AuditEvent:
+    if target is not None:
+        target_type = target_type or target._meta.label_lower
+        target_id = target_id or str(target.pk)
+    if actor is not None and not getattr(actor, "is_authenticated", False):
+        actor = None
+    django_request = getattr(request, "_request", request)
+    meta = getattr(django_request, "META", {}) if django_request is not None else {}
+    return AuditEvent.objects.create(
+        actor=actor,
+        action=action,
+        target_type=target_type,
+        target_id=str(target_id),
+        ip_address=_client_ip(django_request),
+        user_agent=(meta.get("HTTP_USER_AGENT") or "")[:256],
+        request_id=getattr(django_request, "request_id", "") or "",
+        payload=payload or {},
+    )
