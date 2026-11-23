@@ -1,9 +1,11 @@
-# UniVox API — Phase 1
+# UniVox API — Phases 1 and 2
 
-Base path: `/api/v1/`. JSON only. The machine-readable contract is the OpenAPI schema at
-`GET /api/v1/schema/` (Swagger UI at `/api/v1/schema/docs/`); this page summarizes it.
-Phase 1 covers health, authentication, membership records, roles, audit, organizations and
-privacy. Surveys arrive in Phase 2.
+Base path: `/api/v1/`. JSON, plus multipart for uploads and image bytes for cover images.
+The machine-readable contract is the OpenAPI schema at `GET /api/v1/schema/` (Swagger UI
+at `/api/v1/schema/docs/`); this page summarizes it. Phase 1 covers health, authentication,
+membership records, roles, audit, organizations and privacy. Phase 2 adds survey authoring,
+cover images, publication and lifecycle, public discovery and eligibility, and
+administrative survey oversight. Responses, results and push updates arrive in Phase 3.
 
 ## Conventions
 
@@ -12,10 +14,10 @@ privacy. Surveys arrive in Phase 2.
 | Authentication | Django session cookie `univox_session` (HttpOnly, SameSite=Lax, Secure in production). Decision D-021. |
 | CSRF | Every unsafe request (POST/PUT/PATCH/DELETE), **including anonymous ones** such as login, must send `X-CSRFToken` with the value of the `csrftoken` cookie. Get it from `GET /auth/csrf`. |
 | Errors | `{"error": {"code": "...", "message": "...", "details": {...}}}`. `details` holds field errors for `validation_error` and `retry_after_seconds` for `throttled`. |
-| Status codes | 400 `validation_error` / `business_rule_violation`, 401 `not_authenticated` / `invalid_credentials`, 403 `permission_denied` (or a specific code such as `self_review_forbidden`), 404 `not_found`, 405 `method_not_allowed`, 409 `conflict`, 413 `payload_too_large` (body above `UNIVOX_MAX_REQUEST_BYTES`, about 2 MiB by default), 429 `throttled`, 503 readiness failure. |
+| Status codes | 400 `validation_error` / `business_rule_violation` / `survey_not_ready`, 401 `not_authenticated` / `invalid_credentials`, 403 `permission_denied` (or a specific code such as `self_review_forbidden`), 404 `not_found`, 405 `method_not_allowed`, 409 `conflict` / `survey_locked` / `invalid_transition`, 413 `payload_too_large` (body above `UNIVOX_MAX_REQUEST_BYTES`, about 2 MiB by default), 429 `throttled`, 503 readiness failure. |
 | Pagination | `?page=N&page_size=M` (default 20, max 100). Lists return `{count, next, previous, results}`. |
 | Filtering | Exact-match filters as query parameters; `?search=` free text; `?ordering=field` or `-field`. Each list below names its filters. |
-| IDs | UUIDs for users, membership records, organizations, requests and assignments. Integers for colleges and audit events. |
+| IDs | UUIDs for users, membership records, organizations, requests, assignments, surveys, questions and options. Integers for colleges, audit events and removal records. |
 | Trailing slash | Router resources end in `/` (`/admin/colleges/`). The `health/*` and `auth/*` endpoints do not. |
 | Request id | Send `X-Request-ID` (8–64 chars of `[A-Za-z0-9-]`) to correlate logs; every response echoes one. |
 | Deny by default | Any view that does not declare a permission is closed (`DenyAll`). |
@@ -107,6 +109,158 @@ Over-limit requests still answer 202, but nothing is sent.
 | GET | `/admin/representatives/{id}/` | |
 | POST | `/admin/representatives/{id}/end/` | `{reason}`. Ending an ended assignment → 409. |
 
+### Surveys: public discovery (`/surveys/`, Public)
+
+Visitors and members browse the same endpoints; what they see depends on who they are
+(D-025). Drafts and removed surveys are never listed and return 404 to everyone here.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/surveys/` | Published surveys the viewer may discover. `PUBLIC` surveys are listed to everyone, including ineligible members; `ELIGIBLE_ONLY` surveys only to eligible signed-in members. Default order **chronological** (`starts_at`, oldest first); `?ordering=` `starts_at, ends_at, published_at, title` (prefix `-` to reverse). Filters `organization` (uuid), `language` (`en, fil, ceb`), `status` (`SCHEDULED, ACTIVE, CLOSED`; repeatable). `?search=` title, description, organization name or acronym. Paginated. |
+| GET | `/surveys/{id}/` | The card fields plus `questions_available`, `questions` (participant shape; empty until the survey opens) and `methodology_note`. |
+| GET | `/surveys/{id}/eligibility/` | Can the viewer take part now? See *Eligibility* below. |
+| GET | `/surveys/{id}/cover/` | The cover image bytes (`image/jpeg`, `image/png` or `image/webp`), only if the viewer may see the survey. Draft covers: creators of the organization and administrators; removed surveys: administrators. Otherwise 404. Headers: `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: private, max-age=300`. |
+
+**Carousel card** (list item; one card per slide in the Phase 5 carousel):
+
+```json
+{
+  "id": "…", "title": "Campus life check-in", "description": "…", "language": "en",
+  "organization_detail": {"id": "…", "name": "UniVox Demo Society", "acronym": "UDS"},
+  "status": "ACTIVE", "starts_at": "…", "ends_at": "…", "accepting_responses": true,
+  "cover": {"url": "https://…/api/v1/surveys/{id}/cover/?v=…", "content_type": "image/png",
+            "width": 1280, "height": 720, "alt_text": "…"},
+  "question_count": 5,
+  "eligibility": {"member_types": ["STUDENT", "FACULTY"], "colleges": [], "year_levels": [],
+                  "label": "Students and faculty of every college"},
+  "viewer_eligibility": {"status": "ELIGIBLE", "reasons": [], "can_participate": true,
+                         "accepting_responses": true, "state_reason": null},
+  "results": {"timing": "LIVE", "audience": "EVERYONE", "text_responses": "PRIVATE"},
+  "allow_response_revision": false
+}
+```
+
+`cover` is `null` when there is no cover; clients then draw the gradient card. `status` is the
+**effective** state computed from the timestamps, so a survey whose end has passed shows
+`CLOSED` even if the scheduler has not run yet. No creator identity and no membership data are
+included.
+
+#### Eligibility
+
+`viewer_eligibility.status` is one of:
+
+| Status | Meaning |
+|---|---|
+| `ELIGIBLE` | The viewer's administrator-managed membership record matches the survey's rules. |
+| `AUTHENTICATION_REQUIRED` | Visitor: sign in to check. Visitors are never told they are ineligible. |
+| `MEMBERSHIP_REQUIRED` | Signed in, but no active membership record is linked. |
+| `INELIGIBLE` | Signed in and does not match; `reasons[]` explains (`member_type`, `college`, `year_level`). |
+
+`can_participate` means eligible **and** `accepting_responses`. `state_reason` explains why a
+survey is not open (`not_open_yet`, `closed`, `removed`, `not_published`). Rules: students
+and/or faculty; optional colleges (empty means all); optional student year levels (empty
+means all; faculty are never restricted by year level). Only the membership record is
+consulted, never profile fields. Phase 3 calls the same service
+(`apps.surveys.eligibility.evaluate_participation`) before it accepts a submission.
+
+### Surveys: creator workspace (`/creator/`, active creator of the survey's organization)
+
+Access needs an active creator assignment in an accredited organization. Surveys of other
+organizations are 404; callers without any assignment (participants, and administrators who
+are not creators) get 403. Administrators oversee surveys through `/admin/surveys/`.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/creator/surveys/` | Your organizations' surveys in every state, `REMOVED` included. Filters `organization, status, language`; search `title`; ordering `created_at, updated_at, starts_at, title` (default `-updated_at`). |
+| POST | `/creator/surveys/` | Create a draft: `{organization, title, …settings}` → 201. Settings: `description, language, starts_at, ends_at, open_to_students, open_to_faculty, eligible_colleges` (college codes), `eligible_year_levels` (1–6), `discoverability` (`PUBLIC`/`ELIGIBLE_ONLY`), `results_timing` (`LIVE`/`AFTER_PARTICIPATION`/`AFTER_CLOSING`), `results_audience` (`EVERYONE`/`ELIGIBLE_MEMBERS`/`CREATORS_AND_ADMINS`), `allow_response_revision`, `text_response_visibility` (`PRIVATE`/`PUBLIC_AFTER_MODERATION`), `cover_alt_text`. Defaults: public discovery, results after closing to eligible members, private text, no revision, English. |
+| GET | `/creator/surveys/{id}/` | Full settings plus `status`, `effective_status`, lifecycle timestamps, `removal` (category and time only), `cover` and `editable_fields`. |
+| PATCH | `/creator/surveys/{id}/` | Drafts: any setting. After publication only `editable_fields` may change. Scheduled or active: `description, cover_alt_text, ends_at` (future times only). Closed: `description, cover_alt_text`. Removed: nothing. Sending an unchanged value is fine; changing a locked one → 409 `survey_locked`. `organization` never changes. |
+| DELETE | `/creator/surveys/{id}/` | Drafts only → 204 (the cover file is deleted too). Published surveys → 409 `invalid_transition`. |
+| GET | `/creator/surveys/{id}/readiness/` | `{ready, issues[], warnings[]}`. Issues block publication (`no_questions`, `too_few_options`, `min_selections_exceed_options`, `max_selections_exceed_options`, `ends_at_not_future`, `organization_not_accredited`, …); warnings do not (`no_end_time`, `participation_gates_results`, `inactive_college`). |
+| GET | `/creator/surveys/{id}/preview/` | `{survey, questions, methodology_note}`: the questionnaire exactly as participants receive it. |
+| POST | `/creator/surveys/{id}/publish/` | Drafts only. A future `starts_at` → `SCHEDULED`; otherwise `ACTIVE` now. Not ready → 400 `survey_not_ready` with `details.issues`. |
+| POST | `/creator/surveys/{id}/unschedule/` | `SCHEDULED` (not yet open) → `DRAFT`. |
+| POST | `/creator/surveys/{id}/close/` | `ACTIVE` → `CLOSED` now. Closing a closed survey is a no-op (200). Drafts and scheduled surveys → 409. |
+| PUT | `/creator/surveys/{id}/cover/` | multipart `image` (+ optional `alt_text`). Replaces any existing cover. Any state except removed. |
+| DELETE | `/creator/surveys/{id}/cover/` | Removes the cover (idempotent). |
+| GET, POST | `/creator/surveys/{id}/questions/` | The questions in display order (not paginated; at most 50). POST appends one; see *Questions and options*. |
+| GET, PATCH, DELETE | `/creator/surveys/{id}/questions/{question_id}/` | PATCH and DELETE work on drafts only (409 `survey_locked` otherwise). Deleting renumbers the rest. |
+| POST | `/creator/surveys/{id}/questions/reorder/` | `{question_ids: [...]}`: every question of the survey exactly once, in the new order. |
+
+#### Questions and options (D-024)
+
+| `question_type` | Configuration | Participant `config` |
+|---|---|---|
+| `SINGLE_CHOICE` | 2–20 `options` | `{"selection": {"min": 1, "max": 1}}` |
+| `MULTIPLE_CHOICE` | 2–20 `options`; `min_selections` ≥ 1 (default 1); `max_selections` ≥ min and ≤ option count (default: option count) | `{"selection": {"min": m, "max": M}}` |
+| `RATING` | none: fixed integer scale 1–5 | `{"scale": {"min": 1, "max": 5}}` |
+| `SHORT_TEXT` | `text_max_length` 1–500 (default 200) | `{"max_length": n}` |
+| `LONG_TEXT` | `text_max_length` 1–5000 (default 2000) | `{"max_length": n}` |
+
+Every question has a `prompt` (at most 500 characters, not blank), optional `help_text`, and
+`is_required` (default true). Settings that do not apply to the type are ignored and cleared.
+`options` is a list that **replaces** the option set atomically: items with an `id` keep that
+option (a stable identifier; the label may change), items without one are created, options
+left out are deleted, and list order becomes display order. Labels are unique per question
+(case-insensitive) and at most 200 characters. Changing a question's type resets its
+type-specific settings, and drops the options when it stops being a choice question. A choice
+question may have fewer than two options while it is drafted; readiness blocks publication
+until it has enough.
+
+#### Cover images (D-023)
+
+- JPEG, PNG or WebP only. The declared type must match the content Pillow detects.
+- At most `UNIVOX_COVER_MAX_BYTES` (default 1.5 MiB, below the ~2 MiB request cap, which still
+  answers 413 first); from 320×180 to 4096×4096 pixels; a single frame (no animation).
+- The file is re-encoded, which strips EXIF (including GPS) and any appended data. It is
+  stored as `covers/<survey id>/<random>.<ext>`; the client's file name is never used.
+- Replaced and removed covers are deleted after the database transaction commits.
+- Storage adapter: Django's `STORAGES["covers"]`. Development uses a FileSystemStorage on the
+  Docker-mounted `docker-data/media` folder (`UNIVOX_MEDIA_DIR` overrides it). A cloud object
+  store replaces it by changing only that setting (for example django-storages `S3Storage`
+  with a private bucket). No code changes are needed, because every read, write and delete
+  goes through `apps.surveys.covers.cover_storage()`. Covers are always served through the
+  access-checked endpoint above, never from a public media URL. Render's disk is ephemeral,
+  so `check --deploy` reports `univox.I001` while local storage is configured.
+
+#### Lifecycle
+
+```
+DRAFT --publish--> SCHEDULED --(starts_at)--> ACTIVE --(ends_at or close)--> CLOSED
+  ^                    |
+  +----unschedule------+
+SCHEDULED | ACTIVE | CLOSED --administrator removal--> REMOVED (terminal; no restore)
+```
+
+Publishing with no future start goes straight to `ACTIVE`. Reopening a closed survey and
+restoring a removed one are deferred until their Phase 3 behaviour is defined. Every
+transition is audited. `manage.py run_survey_lifecycle` applies scheduled transitions (see
+Management commands); reads never wait for it.
+
+### Surveys: administration (`/admin/`, Admin only)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/admin/surveys/` | Every survey across organizations, drafts included, read-only. Filters `organization, status, discoverability, language`; search title, organization name or acronym. |
+| GET | `/admin/surveys/{id}/` | The creator view plus `created_by` (account id), `archive_until` (closure + 4 years, D-013) and `removal_record`. |
+| POST | `/admin/surveys/{id}/remove/` | `{reason_category, note}` (both required) → `REMOVED`. Categories: `POLICY_VIOLATION, MISLEADING, HARASSMENT_OR_HATE, PRIVACY_RISK, SPAM, ORGANIZATION_REQUEST, OTHER`. Published surveys only (drafts → 409); a second removal → 409. |
+| POST | `/admin/surveys/{id}/close/` | Oversight closure of an active survey (idempotent). |
+| GET | `/admin/survey-removals/` | Minimal removal history (D-028): `survey, survey_title, removed_at, reason_category, status_before_removal, retain_until`. Filter `reason_category`; search survey title. |
+| GET | `/admin/survey-removals/{id}/` | |
+
+The removal record never holds the administrator's identity or the note. Both are kept only
+in the `survey.removed` audit event, which the 12-month audit retention deletes (D-028).
+
+### Results configuration (enforced in Phase 3)
+
+`results_timing` and `results_audience` are independent settings, locked at publication. The
+rule service `apps.surveys.results_policy.results_access(user, survey, has_participated=…)`
+grants access only when **both** pass. Active creators of the organization and
+administrators always pass. Nothing is shown before the survey opens, and a removed survey's
+results are for administrators only. `may_release_text_response` releases a text answer
+only when the survey opted in (`PUBLIC_AFTER_MODERATION`) **and** moderation approved it.
+Phase 2 exposes no counts.
+
 ### CSV import format
 
 Header row (any order, case-insensitive). Required: `institutional_email, full_name,
@@ -130,6 +284,7 @@ diwa.lacson@cmu.edu.ph,Diwa Lacson,FACULTY,COE,,F-0003,ACTIVE
 |---|---|
 | `migrate` | Apply schema migrations (idempotent). |
 | `grant_administrator <email> --reason "..."` | Bootstrap the first administrator (audited, `source: cli`). |
-| `seed_demo_data [--students N] [--faculty N] [--with-accounts --password P]` | Fictional demo colleges and records; with `--with-accounts`, also `demo.admin`, `demo.creator` and `demo.participant` and a demo organization. Refuses production settings. |
-| `retention_cleanup [--dry-run] [--task unverified-accounts\|expired-otps\|audit-events\|all]` | D-013 retention. Idempotent. Never runs automatically. |
+| `seed_demo_data [--students N] [--faculty N] [--with-accounts --password P]` | Fictional demo colleges and records; with `--with-accounts`, also the `demo.admin`, `demo.creator` and `demo.participant` accounts, a demo organization and eight demo surveys (draft, scheduled, active, closed and removed; student-only, faculty-only, college- and year-level-restricted, multi-question, one with a cover). Surveys are created once and kept on later runs. Refuses production settings. |
+| `retention_cleanup [--dry-run] [--task unverified-accounts\|expired-otps\|audit-events\|inactive-drafts\|all]` | D-013 retention. Idempotent. Never runs automatically. `inactive-drafts` deletes drafts untouched for 12 months, with their covers. |
+| `run_survey_lifecycle [--dry-run] [--loop SECONDS]` | Activates scheduled surveys whose start has passed and closes those whose end has passed. Idempotent and safe to run concurrently. `--loop` is the development scheduler (`docker compose --profile scheduler up -d`). Production scheduling: D-030. |
 | `spectacular --validate --file openapi.yml` | Export the OpenAPI schema. |

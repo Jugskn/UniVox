@@ -8,8 +8,9 @@ An ITSD 85 project for a single university. The work goes backend first, then fr
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Requirements, architecture and decisions | Done (`docs/DECISIONS.md`) |
-| **1** | **Backend foundation: accounts/OTP, memberships, roles, audit, organizations, privacy** | **Implemented; awaiting owner sign-off** (`docs/CHECKLIST.md`) |
-| 2–7 | Surveys, responses/results, AI analysis, frontend, integration, deployment | Not started |
+| 1 | Backend foundation: accounts/OTP, memberships, roles, audit, organizations, privacy | Accepted for progression |
+| **2** | **Surveys: authoring, questions, covers, publication and lifecycle, discovery, eligibility, admin oversight** | **Implemented and verified; awaiting owner review** (`docs/CHECKLIST.md`, `docs/PHASE2_EVIDENCE.md`) |
+| 3–7 | Responses/results and push, AI analysis, frontend, integration, deployment | Not started |
 
 Stack: Python 3.13, Django 5.2 LTS, Django REST Framework, PostgreSQL 17, Docker Compose.
 Frontend (Phase 5): React + TypeScript + Tailwind CSS.
@@ -24,8 +25,10 @@ backend/            Django project (config/ settings, apps/ domain apps, tests/)
   apps/audit        append-only audit log
   apps/organizations accreditation requests, organizations, creator assignments
   apps/privacy      retention policy and cleanup, account withdrawal, participation guard
+  apps/surveys      surveys, questions, covers, lifecycle, discovery, eligibility, removal
 design-references/  univox-interface.png (the only visual reference, for Phase 5)
-docs/               DECISIONS.md, CHECKLIST.md, API.md, CI.md, PHASE1_EVIDENCE.md
+docs/               DECISIONS.md, CHECKLIST.md, API.md, CI.md, PHASE1_EVIDENCE.md,
+                    PHASE2_EVIDENCE.md
 scripts/ci/         repository hygiene check
 .github/workflows/  ci.yml (self-hosted runner; not active until a repo exists)
 ```
@@ -56,7 +59,9 @@ Open the API docs at <http://127.0.0.1:8000/api/v1/schema/docs/>.
 
 The demo accounts are `demo.admin@cmu.edu.ph` (Administrator), `demo.creator@cmu.edu.ph`
 (creator for "UniVox Demo Society") and `demo.participant@cmu.edu.ph`. All demo names are
-fictional.
+fictional. The same command adds eight synthetic demo surveys, one in each lifecycle
+state, including restricted ones and one with a generated cover. Running it again keeps
+existing surveys. It resets the demo accounts' passwords to the one you pass.
 
 ### Bootstrap a real administrator instead
 
@@ -87,6 +92,72 @@ Invoke-RestMethod "$base/auth/me" -WebSession $s
 ```
 
 Login rotates the CSRF token: call `/auth/csrf` again before the next POST.
+
+### Try survey authoring, publication and discovery (Phase 2)
+
+Seed the demo data first (step 4 above). Then, in the same PowerShell window as the auth
+flow, sign in as the creator:
+
+```powershell
+$base = "http://127.0.0.1:8000/api/v1"
+$c = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+$csrf = (Invoke-RestMethod "$base/auth/csrf" -WebSession $c).csrf_token
+$login = @{ email = "demo.creator@cmu.edu.ph"; password = "Choose-A-Demo-Passw0rd" } | ConvertTo-Json
+$me = Invoke-RestMethod "$base/auth/login" -Method Post -Body $login -ContentType "application/json" -Headers @{ "X-CSRFToken" = $csrf } -WebSession $c
+$org = $me.creator_organizations[0].id
+function New-CsrfHeader { @{ "X-CSRFToken" = (Invoke-RestMethod "$base/auth/csrf" -WebSession $c).csrf_token } }
+
+# 1. Create a draft (students only, results live to everyone)
+$draft = @{ organization = $org; title = "Shuttle on Saturdays?"; open_to_faculty = $false; results_timing = "LIVE"; results_audience = "EVERYONE" } | ConvertTo-Json
+$s = Invoke-RestMethod "$base/creator/surveys/" -Method Post -Body $draft -ContentType "application/json" -Headers (New-CsrfHeader) -WebSession $c
+
+# 2. Add two questions, then put the rating first
+$q1 = @{ prompt = "Would you ride on Saturdays?"; question_type = "SINGLE_CHOICE"; options = @(@{ label = "Yes" }, @{ label = "No" }) } | ConvertTo-Json -Depth 4
+$a = Invoke-RestMethod "$base/creator/surveys/$($s.id)/questions/" -Method Post -Body $q1 -ContentType "application/json" -Headers (New-CsrfHeader) -WebSession $c
+$q2 = @{ prompt = "Rate the current shuttle."; question_type = "RATING" } | ConvertTo-Json
+$b = Invoke-RestMethod "$base/creator/surveys/$($s.id)/questions/" -Method Post -Body $q2 -ContentType "application/json" -Headers (New-CsrfHeader) -WebSession $c
+$order = @{ question_ids = @($b.id, $a.id) } | ConvertTo-Json
+Invoke-RestMethod "$base/creator/surveys/$($s.id)/questions/reorder/" -Method Post -Body $order -ContentType "application/json" -Headers (New-CsrfHeader) -WebSession $c
+
+# 3. Optional cover (JPEG, PNG or WebP, at most 1.5 MiB, at least 320x180). PowerShell 7+:
+#    Invoke-RestMethod "$base/creator/surveys/$($s.id)/cover/" -Method Put -Form @{ image = Get-Item .\cover.png } -Headers (New-CsrfHeader) -WebSession $c
+
+# 4. Check readiness, then publish (no future starts_at, so it opens now)
+Invoke-RestMethod "$base/creator/surveys/$($s.id)/readiness/" -WebSession $c
+Invoke-RestMethod "$base/creator/surveys/$($s.id)/publish/" -Method Post -Headers (New-CsrfHeader) -WebSession $c
+
+# 5. Discover it as a visitor (no session): status, eligibility and cover URL per card
+(Invoke-RestMethod "$base/surveys/?search=shuttle").results | Select-Object title, status, accepting_responses
+Invoke-RestMethod "$base/surveys/$($s.id)/eligibility/"     # AUTHENTICATION_REQUIRED for visitors
+```
+
+Sign in as `demo.participant@cmu.edu.ph` the same way to see `viewer_eligibility` change:
+the demo participant is a year-3 student of CAS, so the engineering capstone survey shows as
+`INELIGIBLE` (college), and the faculty-only survey is not listed at all. As
+`demo.admin@cmu.edu.ph`, `GET $base/admin/surveys/` lists every survey, and
+`POST $base/admin/surveys/{id}/remove/` with `{"reason_category": "OTHER", "note": "..."}`
+removes one.
+
+### Scheduled transitions (development)
+
+Scheduled starts and ends are applied by an explicit, idempotent command. Run it by hand, or
+start the opt-in scheduler service, which runs it every 60 seconds:
+
+```powershell
+docker compose exec api python manage.py run_survey_lifecycle --dry-run
+docker compose exec api python manage.py run_survey_lifecycle
+docker compose --profile scheduler up -d        # background scheduler (stop: docker compose --profile scheduler stop scheduler)
+```
+
+Reads never depend on it: the API derives each survey's effective state from its start and
+end times. Production scheduling is decided in Phase 7 (D-030).
+
+### Cover images
+
+Covers are stored in `docker-data\media\covers\` (mounted at `/app/var/media`), so they
+survive container restarts. They are served only through
+`GET /api/v1/surveys/{id}/cover/`, which checks who may see the survey. Production needs an
+object-storage backend instead (see `docs/API.md`, Cover images).
 
 ### Tests, lint and checks
 
@@ -144,7 +215,7 @@ weak, placeholder or reused keys, or with an empty or wildcard `DJANGO_ALLOWED_H
 | `UNIVOX_NUM_PROXIES` | Trusted reverse proxies in front of the API (for client IPs). |
 | `UNIVOX_MAX_REQUEST_BYTES` | Request body cap, enforced before parsing (default about 2 MiB). |
 
-## Known limitations (Phase 1)
+## Known limitations (Phases 1 and 2)
 
 - **Throttle counters live in per-process memory.** That is correct for the single dev
   process. With several production workers or instances, each keeps its own count, so the
@@ -156,4 +227,10 @@ weak, placeholder or reused keys, or with an empty or wildcard `DJANGO_ALLOWED_H
 - The CI workflow exists but has never run on GitHub: there is no repository or runner yet.
 - Login rate limiting counts all attempts, successful ones included, per email address.
 - The `health/*` and `auth/*` routes have no trailing slash; router resources do.
+- Cover images use local storage. Render's filesystem is ephemeral, so an object-storage
+  backend must be chosen before production (`check --deploy` reports `univox.I001`).
+- Scheduled survey transitions need `run_survey_lifecycle` to run periodically. In
+  development that is manual or the `scheduler` profile; production is D-030. Until it
+  runs, the stored state lags, though every read already shows the effective state.
+- Survey responses, results, small-group suppression and push updates are Phase 3.
 - Free-tier hosting limits (Render sleep, and so on) apply from Phase 7; see `CLAUDE.md`.

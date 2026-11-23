@@ -1,4 +1,4 @@
-# UniVox — Phase 1 Milestone Checklist (Backend Foundation)
+# UniVox — Milestone Checklist (Phase 1: Backend Foundation; Phase 2: Surveys)
 
 > The milestone titles are owner-approved (Phase 0). The tasks and acceptance criteria below
 > are **proposed** and need owner review before each milestone starts.
@@ -175,3 +175,104 @@ production key validation); known risks R-1 to R-9.
 **Acceptance criteria**
 - All tests and lint pass. Migrations apply cleanly on an empty database.
 - The evidence is recorded, and the owner signs off before Phase 2.
+
+
+---
+
+# Phase 2 — Survey management, publication, discovery and eligibility
+
+> Authorized by the owner on 2026-11-23 to run M2.0–M2.10 continuously, with no review stop
+> after each milestone. Local commits at verified milestones are authorized; nothing is
+> pushed or deployed. Out of scope: participant answers, submissions, revisions,
+> aggregates, push transport, text moderation (Phase 3), the React frontend, AI analysis and
+> deployment. Evidence: `docs/PHASE2_EVIDENCE.md`.
+
+## M2.0 — Baseline verification and architecture preparation `[~]`
+- [x] Git status clean at start (`dfffef7`); Docker stack healthy; database ready.
+- [x] Baseline suite: 368 passed, 94% coverage (re-run, not taken from Phase 1 notes).
+- [x] D-023, D-024, D-025, D-027 and D-028 recorded as Approved, with history; Phase 2
+      defaults and the new pending decision D-030 (production scheduler) recorded.
+- [x] Pillow added to the hash-pinned locks (image-content validation).
+
+**Acceptance:** baseline suite green before changes; decisions dated 2026-11-23; no
+unrelated pending decision approved (D-020, D-022, D-026 and D-029 stay pending).
+
+## M2.1 — Survey domain and database models `[~]`
+- [x] `Survey` (UUID, organization, creator, title, description, language, cover metadata,
+      lifecycle state and timestamps, eligibility, discoverability, results timing and
+      audience, revision policy, text visibility), `SurveyEligibleCollege`, `Question`,
+      `QuestionOption`, `SurveyRemoval`.
+- [x] Database check constraints for lifecycle and timestamp consistency, eligibility,
+      end-after-start, question-type configuration and non-empty prompts and labels; unique
+      constraints for option labels (case-insensitive) and deferred unique positions.
+- [x] Creation requires an active creator of an accredited organization, checked on the server.
+
+**Acceptance:** invalid states are rejected by the database itself (tested); timezone-aware
+timestamps; all transitions run under `select_for_update`.
+
+## M2.2 — Questions and options `[~]`
+- [x] Five types (D-024); required/optional; type-specific config; stable ids.
+- [x] Atomic option replacement keeps ids and allows renaming onto a label already in use.
+- [x] Validation: blank prompts, unknown types, options on non-choice types, duplicate
+      labels, 2–20 options (at publication), selection limits, text length limits.
+
+**Acceptance:** every invalid case in `test_survey_authoring.py` returns 400 and writes
+nothing; the reorder commits under the deferred constraint (transactional test).
+
+## M2.3 — Draft creation and editing `[~]`
+- [x] Creator CRUD, questions CRUD, reorder, eligibility/results/revision settings, cover,
+      preview, readiness. Other organizations' surveys 404. Administrators read only.
+- [x] Substantive fields lock at publication; whitelisted edits only, audited.
+
+**Acceptance:** drafts never in discovery; locked-field edits → 409 `survey_locked`;
+audit events hold ids and field names, never content.
+
+## M2.4 — Cover-image storage `[~]`
+- [x] `STORAGES["covers"]` adapter; Docker-mounted `docker-data/media`; generated names.
+- [x] MIME and content agreement, size (1.5 MiB), dimensions, pixel count, single frame,
+      decompression-bomb guard, re-encoding (EXIF stripped), safe deletion after commit.
+- [x] Served only through `GET /surveys/{id}/cover/` with access checks and safe headers;
+      the 2 MiB request cap is unchanged; deploy check `univox.I001` for local storage.
+
+**Acceptance:** malformed, spoofed, oversized, undersized, animated and SVG uploads rejected
+with nothing stored; cover survives a container recreate (live check).
+
+## M2.5 — Publication and lifecycle `[~]`
+- [x] Readiness; immediate and scheduled publication; unschedule; manual close
+      (creator or administrator, idempotent); administrative removal (terminal).
+- [x] `run_survey_lifecycle` (dry run, idempotent, skip-locked); opt-in Compose
+      `scheduler` profile; effective state derived from timestamps on every read.
+- [x] D-028 removal record (survey id, time, category, previous state, retain-until);
+      actor and note only in the 12-month audit log.
+- [x] Reopen and restore explicitly deferred (documented).
+
+**Acceptance:** every transition and every invalid transition tested; a second scheduler
+run changes nothing; a survey that missed both start and end is caught up in one run.
+
+## M2.6 — Discovery and eligibility `[~]`
+- [x] List, detail, eligibility; active, scheduled and closed; organization, language and
+      status filters; search; pagination; chronological order; eligibility indicators.
+- [x] Reusable `evaluate_participation` service for Phase 3; visitors get
+      `AUTHENTICATION_REQUIRED`, never `INELIGIBLE`.
+
+**Acceptance:** drafts, removed surveys and ineligible `ELIGIBLE_ONLY` surveys are absent
+and 404; no membership data or creator identity in responses; bounded query count.
+
+## M2.7 — Results configuration and privacy foundation `[~]`
+- [x] Independent timing and audience settings; `results_access` service; text release
+      requires opt-in **and** moderation.
+
+**Acceptance:** an audience × timing × viewer matrix is tested; no counts are computed.
+
+## M2.8 — Administrative oversight `[~]`
+- [x] Cross-organization list and detail (drafts included, read-only), remove, close,
+      removal history; creators cannot remove or restore.
+
+**Acceptance:** admin endpoints admin-only (matrix); audit stays append-only.
+
+## M2.9 — API documentation and tests `[~]`
+- [x] `docs/API.md` Phase 2 sections; OpenAPI schema validates with no warnings.
+- [x] Permission matrix extended: 83 endpoint rows × 4 roles + route completeness.
+
+## M2.10 — Final integration and verification `[~]`
+- [x] All 20 verification items in `docs/PHASE2_EVIDENCE.md`.
