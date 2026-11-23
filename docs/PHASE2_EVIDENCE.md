@@ -29,6 +29,15 @@ Status: **implemented and verified; awaiting owner review before Phase 3.**
 | 19 | No secrets or personal data committed | `scripts/ci/check_repo_hygiene.py`; all data synthetic (`demo.` addresses, fictional names, generated cover) | passed |
 | 20 | Coverage ≥ 85 % | `pytest --cov --cov-fail-under=90` | **657 passed, 94.97 %** |
 
+**Fresh clone:** `git clone` of commit `885aa89`, then `docker compose up -d --build --wait`
+as project `univox-fresh` (ports 8003/55435): db and api healthy, migrations applied, demo
+data seeded (8 surveys). The README "Try survey authoring" PowerShell block ran verbatim
+in Windows PowerShell 5.1 (only the port changed): draft, two questions, reorder,
+readiness, publish, then visitor discovery and `AUTHENTICATION_REQUIRED` eligibility. The
+cover-upload snippet (.NET `HttpClient`, since PowerShell 5.1 has no `-Form`) returned 200,
+and the cover was then served publicly as `image/png`. The project and its volume were
+removed.
+
 The live walkthrough (39 checks, all passed) ran over real HTTP inside an isolated Compose
 project with its own database volume and media folder, so the owner's development data and
 demo-account passwords were not touched. That project and its volume were removed

@@ -119,8 +119,18 @@ $b = Invoke-RestMethod "$base/creator/surveys/$($s.id)/questions/" -Method Post 
 $order = @{ question_ids = @($b.id, $a.id) } | ConvertTo-Json
 Invoke-RestMethod "$base/creator/surveys/$($s.id)/questions/reorder/" -Method Post -Body $order -ContentType "application/json" -Headers (New-CsrfHeader) -WebSession $c
 
-# 3. Optional cover (JPEG, PNG or WebP, at most 1.5 MiB, at least 320x180). PowerShell 7+:
-#    Invoke-RestMethod "$base/creator/surveys/$($s.id)/cover/" -Method Put -Form @{ image = Get-Item .\cover.png } -Headers (New-CsrfHeader) -WebSession $c
+# 3. Optional cover: JPEG, PNG or WebP, at most 1.5 MiB, at least 320x180 (here .\cover.png).
+#    Windows PowerShell 5.1 has no multipart -Form, so use .NET HttpClient with the same cookies.
+Add-Type -AssemblyName System.Net.Http
+$handler = New-Object System.Net.Http.HttpClientHandler
+$handler.CookieContainer = $c.Cookies
+$http = New-Object System.Net.Http.HttpClient($handler)
+$http.DefaultRequestHeaders.Add("X-CSRFToken", (Invoke-RestMethod "$base/auth/csrf" -WebSession $c).csrf_token)
+$form = New-Object System.Net.Http.MultipartFormDataContent
+$image = New-Object System.Net.Http.ByteArrayContent(, [System.IO.File]::ReadAllBytes("$PWD\cover.png"))
+$image.Headers.ContentType = "image/png"
+$form.Add($image, "image", "cover.png")
+[int]$http.PutAsync("$base/creator/surveys/$($s.id)/cover/", $form).Result.StatusCode   # 200
 
 # 4. Check readiness, then publish (no future starts_at, so it opens now)
 Invoke-RestMethod "$base/creator/surveys/$($s.id)/readiness/" -WebSession $c
