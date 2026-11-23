@@ -177,7 +177,43 @@ configurable or easy to change.
   UPDATE. DELETE exists only for the retention purge. Emails appear only as keyed
   fingerprints.
 
-## D-027 proposed policy text — Pending owner approval
+## D-023 Survey cover-image storage — Approved (2026-11-23)
+- Development stores covers in a Docker-mounted local media directory
+  (`docker-data/media`, mounted at `/app/var/media`), behind an interchangeable storage
+  adapter so a future cloud object store can replace it.
+- Uploads are validated (MIME type and actual image content), get safe generated file
+  names, and have file-size limits and access controls.
+- No paid cloud storage provider is configured.
+
+## D-024 Survey question types — Approved (2026-11-23)
+- Types: single choice, multiple choice, rating on a fixed integer scale from 1 to 5,
+  short text, long text.
+- Every question can be required or optional. Creators can reorder questions and options.
+- Multiple-choice questions have configurable minimum and maximum selections, validated on
+  the server.
+
+## D-025 Discovery and result audiences — Approved (2026-11-23)
+- Public surveys can be discovered by visitors and authenticated users, including users who
+  are not eligible to participate. Eligibility information is shown without exposing
+  private membership records.
+- Result audiences: `EVERYONE`, `ELIGIBLE_MEMBERS`, `CREATORS_AND_ADMINS`.
+- Result timing stays an independent dimension: `LIVE`, `AFTER_PARTICIPATION`,
+  `AFTER_CLOSING`.
+- Phase 3 enforces both audience and timing on the backend.
+
+## D-027 Withdrawal after survey closure — Approved (2026-11-23)
+*History:* proposed in Phase 1 as "D-027 proposed policy text — Pending owner approval";
+approved on 2026-11-23 as follows.
+- Published aggregate snapshots stay unchanged when a member withdraws after closure.
+- Personal account associations are removed or severed according to the approved privacy
+  policy.
+- The participation guard is kept, to prevent duplicate participation if the survey is
+  reopened.
+- Raw text responses are still deleted under the approved 30-day retention policy.
+- Phase 3 implements the response-related behaviour. Phase 2 only keeps the architecture
+  compatible (see the Phase 2 defaults below).
+
+The original proposed text, kept for the record:
 > If a member withdraws after a survey has closed, the survey's published aggregates are
 > not recalculated, because they were already released, and small groups are protected by
 > the D-029 threshold. The member's answers lose any link to the account immediately: the
@@ -185,8 +221,53 @@ configurable or easy to change.
 > normal 30-day schedule. The participation guard is kept so that a re-registered account
 > cannot answer the same survey again if it is reopened.
 
-Phase 3 implements whichever text the owner approves. Phase 1 provides only the
-`account_withdrawn` hook.
+## D-028 Administrative removal records — Approved (2026-11-23)
+- A minimal, non-personal removal record is kept for the four-year survey archive: survey
+  id, removal timestamp and a non-identifying reason category.
+- Audit events that identify administrators stay under the 12-month audit retention.
+- There is no indefinite retention exception for administrator identities or personal
+  information.
+
+## Phase 2 implementation defaults (2026-11-23) — owner may revise
+These are parameter choices inside approved decisions, not new architecture.
+
+- **Lifecycle:** `DRAFT → SCHEDULED | ACTIVE` (publish), `SCHEDULED → ACTIVE` (scheduler at
+  `starts_at`), `SCHEDULED → DRAFT` (creator cancels the schedule; no responses can exist
+  yet), `ACTIVE → CLOSED` (scheduler at `ends_at`, or manual close by a creator or an
+  administrator), and `SCHEDULED | ACTIVE | CLOSED → REMOVED` (administrator only).
+  `REMOVED` is terminal. **Reopening a closed survey and restoring a removed one are
+  deferred** until their behaviour is specified (Phase 3 participation guards and
+  aggregate snapshots). Only drafts can be deleted.
+- **Locking:** Phase 2 locks substantive fields at publication, which is stricter than
+  "once responses exist". After publication only `description`, the cover image, its alt
+  text and `ends_at` (while scheduled or active, and still in the future) can change, and
+  each change is audited.
+- **Discovery:** `PUBLIC` surveys are listed to everyone; `ELIGIBLE_ONLY` surveys are
+  listed only to signed-in members who are eligible, and return 404 to everyone else.
+  Drafts and removed surveys never appear in discovery. Scheduled surveys show metadata
+  and question count, but not their questions, until they open.
+- **Results access (service only, enforced in Phase 3):** active creators of the owning
+  organization and administrators may always see aggregates (CLAUDE.md: creators see
+  aggregated results). Other viewers need both the audience and the timing rule.
+  `AFTER_PARTICIPATION` is applied strictly: closing the survey does not open results to
+  non-participants. *Open question for the owner, Phase 3.*
+- **Text responses:** private by default. `PUBLIC_AFTER_MODERATION` releases a text answer
+  only once Phase 3 moderation approves it.
+- **Scheduler:** `manage.py run_survey_lifecycle` applies due activations and closures and
+  is idempotent. In development it runs by hand or in the opt-in Compose `scheduler`
+  profile. Production scheduling is chosen in Phase 7. Read endpoints also compute the
+  effective state from the timestamps, so a late scheduler never shows an expired survey
+  as open.
+- **Covers:** JPEG, PNG or WebP; at most 1.5 MiB (below the 2 MiB request cap); from
+  320×180 up to 4096×4096 pixels; one frame. Covers are re-encoded, which strips EXIF and
+  other metadata, and are served only through an access-checked API endpoint.
+- **Limits:** 50 questions per survey, 2–20 options per choice question; prompt 500
+  characters, option label 200; short text answers 1–500 characters (default 200), long
+  text answers 1–5000 (default 2000).
+- **Revoked organizations:** a survey cannot be created or published for an organization
+  that is not accredited. Surveys published before a revocation keep their schedule;
+  revocation ends every creator assignment, so only administrators can then close or remove
+  them. *Owner may prefer automatic closure on revocation.*
 
 ## Pending decisions (not covered by the restored Phase 0 list)
 
@@ -194,13 +275,11 @@ Phase 3 implements whichever text the owner approves. Phase 1 provides only the
 |---|---|---|
 | D-020 | Production OTP email provider (free tier, no payment method) | Phase 7 (dev uses a mock) |
 | D-022 | Push transport (Django Channels WebSockets vs. SSE) and whether Redis is needed; the same choice decides the shared cache for production throttling (README, Known limitations) | Phase 3 |
-| D-023 | Cover-image object storage provider and local adapter | Phase 2 |
-| D-024 | Question-type details: multi-select, rating scale (recommended 1–5), required/optional rules, questionnaire UX | Phase 2 |
-| D-025 | Ineligible-user discovery and result-audience option set | Phase 2 |
 | D-026 | Fate of moderated public text in the 4-year archive, given raw text is deleted 30 days after closure | Phase 3 |
-| D-027 | Effect of withdrawal *after* a survey closes (aggregates already published). Proposed text below; **not approved** | Phase 3 |
-| D-028 | Keeping administrative removal records beyond the 12-month audit window for archived surveys | Phase 2 |
 | D-029 | Minimum aggregation threshold for small groups | Phase 3 |
+| D-030 | Production scheduler for survey lifecycle transitions (free option; for example, a GitHub Actions schedule or an in-process worker) | Phase 7 |
+
+D-023, D-024, D-025, D-027 and D-028 were approved on 2026-11-23 (sections above).
 
 ## Notes
 - **N-1 (2026-11-23):** A `.git` directory already exists from an earlier session: branch
