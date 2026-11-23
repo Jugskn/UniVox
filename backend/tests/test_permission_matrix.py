@@ -192,6 +192,90 @@ ENDPOINTS = [
     # admin: audit
     ep("admin-audit-event-list", "get", "/api/v1/admin/audit-events/", ADMIN),
     ep("admin-audit-event-detail", "get", "/api/v1/admin/audit-events/{event}/", ADMIN),
+    # organizations (members)
+    ep("organization-list", "get", "/api/v1/organizations/", VERIFIED),
+    ep("organization-detail", "get", "/api/v1/organizations/{org}/", VERIFIED),
+    ep(
+        "organization-representatives",
+        "get",
+        "/api/v1/organizations/{org}/representatives/",
+        CREATOR_OR_ADMIN,
+    ),
+    ep("accreditation-request-list", "get", "/api/v1/accreditation-requests/", MEMBER),
+    ep(
+        "accreditation-request-list",
+        "post",
+        "/api/v1/accreditation-requests/",
+        MEMBER,
+        {"proposed_name": "Matrix Guild", "reference_number": "ACC-M"},
+    ),
+    ep("accreditation-request-detail", "get", "/api/v1/accreditation-requests/{pending}/", MEMBER),
+    ep(
+        "accreditation-request-withdraw",
+        "post",
+        "/api/v1/accreditation-requests/{pending}/withdraw/",
+        MEMBER,
+    ),
+    # admin: accreditation, organizations, creator assignments
+    ep("admin-accreditation-request-list", "get", "/api/v1/admin/accreditation-requests/", ADMIN),
+    ep(
+        "admin-accreditation-request-detail",
+        "get",
+        "/api/v1/admin/accreditation-requests/{pending}/",
+        ADMIN,
+    ),
+    ep(
+        "admin-accreditation-request-approve",
+        "post",
+        "/api/v1/admin/accreditation-requests/{pending}/approve/",
+        ADMIN,
+        {"reason": "ok"},
+    ),
+    ep(
+        "admin-accreditation-request-reject",
+        "post",
+        "/api/v1/admin/accreditation-requests/{pending}/reject/",
+        ADMIN,
+        {"reason": "no"},
+    ),
+    ep("admin-organization-list", "get", "/api/v1/admin/organizations/", ADMIN),
+    ep("admin-organization-detail", "get", "/api/v1/admin/organizations/{org}/", ADMIN),
+    ep(
+        "admin-organization-detail",
+        "patch",
+        "/api/v1/admin/organizations/{org}/",
+        ADMIN,
+        {"description": "d"},
+    ),
+    ep(
+        "admin-organization-revoke-accreditation",
+        "post",
+        "/api/v1/admin/organizations/{org}/revoke-accreditation/",
+        ADMIN,
+        {"reason": "r"},
+    ),
+    ep(
+        "admin-organization-representatives",
+        "get",
+        "/api/v1/admin/organizations/{org}/representatives/",
+        ADMIN,
+    ),
+    ep(
+        "admin-organization-representatives",
+        "post",
+        "/api/v1/admin/organizations/{org}/representatives/",
+        ADMIN,
+        {"user": "{participant}", "reason": "r"},
+    ),
+    ep("admin-representative-list", "get", "/api/v1/admin/representatives/", ADMIN),
+    ep("admin-representative-detail", "get", "/api/v1/admin/representatives/{rep}/", ADMIN),
+    ep(
+        "admin-representative-end",
+        "post",
+        "/api/v1/admin/representatives/{rep}/end/",
+        ADMIN,
+        {"reason": "r"},
+    ),
 ]
 
 
@@ -240,7 +324,11 @@ def test_permission_matrix(endpoint, role, actors, objects):
     clients, _ = actors
     client = clients[role]
     path = endpoint.path.format(**objects)
-    response = getattr(client, endpoint.method)(path, endpoint.data, format=endpoint.format)
+    data = {
+        key: value.format(**objects) if isinstance(value, str) else value
+        for key, value in (endpoint.data or {}).items()
+    }
+    response = getattr(client, endpoint.method)(path, data, format=endpoint.format)
     code = _error_code(response)
     if role in endpoint.allowed:
         assert code not in DENIAL_CODES, (

@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     "apps.audit",
     "apps.memberships",
     "apps.accounts",
+    "apps.organizations",
 ]
 
 MIDDLEWARE = [
@@ -192,6 +193,13 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
     "SCHEMA_PATH_PREFIX": r"/api/v1",
     "COMPONENT_SPLIT_REQUEST": True,
+    "ENUM_NAME_OVERRIDES": {
+        "MemberTypeEnum": "apps.memberships.models.MemberType",
+        "MembershipStatusEnum": "apps.memberships.models.MembershipStatus",
+        "AccreditationRequestStatusEnum": "apps.organizations.models.AccreditationRequestStatus",
+        "OrganizationStatusEnum": "apps.organizations.models.OrganizationStatus",
+        "RepresentativeRoleEnum": "apps.organizations.models.RepresentativeRole",
+    },
 }
 
 # --- UniVox domain settings ---
