@@ -1,0 +1,227 @@
+"""Shared settings. Every environment-specific value is read from the environment.
+
+Secure by default: DEBUG is off, hosts and origins are explicit allow-lists, and the API
+refuses access unless a view grants it.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
+
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
+
+
+def env(name: str, default: str | None = None, *, required: bool = False) -> str:
+    value = os.environ.get(name, default)
+    if required and not value:
+        raise ImproperlyConfigured(f"Environment variable {name} is required.")
+    return value or ""
+
+
+def env_bool(name: str, default: bool = False) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or raw == "":
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def env_int(name: str, default: int) -> int:
+    raw = os.environ.get(name)
+    return int(raw) if raw not in (None, "") else default
+
+
+def env_list(name: str, default: str = "") -> list[str]:
+    return [item.strip() for item in env(name, default).split(",") if item.strip()]
+
+
+SECRET_KEY = env("DJANGO_SECRET_KEY", required=True)
+DEBUG = env_bool("DJANGO_DEBUG", False)
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
+
+INSTALLED_APPS = [
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.staticfiles",
+    "corsheaders",
+    "rest_framework",
+    "django_filters",
+    "drf_spectacular",
+    "apps.common",
+]
+
+MIDDLEWARE = [
+    "apps.common.middleware.RequestIdMiddleware",
+    "django.middleware.security.SecurityMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+WSGI_APPLICATION = "config.wsgi.application"
+ASGI_APPLICATION = "config.asgi.application"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {"context_processors": ["django.template.context_processors.request"]},
+    }
+]
+
+DATABASES = {
+    "default": dj_database_url.parse(
+        env("DATABASE_URL", required=True),
+        conn_max_age=env_int("DJANGO_DB_CONN_MAX_AGE", 60),
+        conn_health_checks=True,
+    )
+}
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+]
+AUTH_PASSWORD_VALIDATORS = [
+    {
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
+        "OPTIONS": {"user_attributes": ("email",)},
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 10},
+    },
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = "Asia/Manila"
+USE_I18N = True
+USE_TZ = True
+
+STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# --- Cache (throttling). Local memory is per process (see README, Known limitations). ---
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+
+# --- Sessions and CSRF (D-021: session cookie + CSRF) ---
+SESSION_COOKIE_NAME = "univox_session"
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_AGE = env_int("UNIVOX_SESSION_AGE_SECONDS", 60 * 60 * 8)
+SESSION_EXPIRE_AT_BROWSER_CLOSE = False
+CSRF_COOKIE_NAME = "csrftoken"
+CSRF_COOKIE_HTTPONLY = False  # the SPA must read it to send X-CSRFToken
+CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
+
+# --- CORS: explicit allow-list only ---
+CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS")
+CORS_ALLOW_CREDENTIALS = True
+CORS_URLS_REGEX = r"^/api/.*$"
+
+# --- Security headers ---
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+X_FRAME_OPTIONS = "DENY"
+
+# --- Uploads ---
+DATA_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
+
+# --- Email (mocked in development; real provider pending D-020) ---
+EMAIL_BACKEND = env("EMAIL_BACKEND", "django.core.mail.backends.filebased.EmailBackend")
+EMAIL_FILE_PATH = env("EMAIL_FILE_PATH", str(BASE_DIR / "var" / "mail"))
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "UniVox <no-reply@univox.invalid>")
+
+# --- Django REST Framework ---
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "apps.common.authentication.CsrfEnforcedSessionAuthentication",
+    ],
+    # Deny by default: every view must state who may use it.
+    "DEFAULT_PERMISSION_CLASSES": ["apps.common.permissions.DenyAll"],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PARSER_CLASSES": [
+        "rest_framework.parsers.JSONParser",
+        "rest_framework.parsers.MultiPartParser",
+    ],
+    "DEFAULT_PAGINATION_CLASS": "apps.common.pagination.StandardPagination",
+    "PAGE_SIZE": 20,
+    "DEFAULT_FILTER_BACKENDS": [
+        "django_filters.rest_framework.DjangoFilterBackend",
+        "rest_framework.filters.SearchFilter",
+        "rest_framework.filters.OrderingFilter",
+    ],
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "EXCEPTION_HANDLER": "apps.common.exceptions.api_exception_handler",
+    "DEFAULT_THROTTLE_RATES": {
+        "auth_ip": env("UNIVOX_THROTTLE_AUTH_IP", "30/hour"),
+        "login_ip": env("UNIVOX_THROTTLE_LOGIN_IP", "20/hour"),
+        "login_email": env("UNIVOX_THROTTLE_LOGIN_EMAIL", "10/hour"),
+        "otp_verify_ip": env("UNIVOX_THROTTLE_OTP_VERIFY_IP", "30/hour"),
+        "admin_import": env("UNIVOX_THROTTLE_ADMIN_IMPORT", "30/hour"),
+    },
+    "NUM_PROXIES": env_int("UNIVOX_NUM_PROXIES", 0) or None,
+    "TEST_REQUEST_DEFAULT_FORMAT": "json",
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "UniVox API",
+    "DESCRIPTION": (
+        "UniVox: A Web-Based Campus Survey and Polling Platform. Phase 1 covers health, "
+        "authentication, membership records, roles, audit, organizations and privacy."
+    ),
+    "VERSION": "1.0.0-phase1",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SCHEMA_PATH_PREFIX": r"/api/v1",
+    "COMPONENT_SPLIT_REQUEST": True,
+}
+
+# --- UniVox domain settings ---
+UNIVOX_INSTITUTIONAL_EMAIL_DOMAIN = env("UNIVOX_INSTITUTIONAL_EMAIL_DOMAIN", "cmu.edu.ph")
+UNIVOX_OTP_HASH_KEY = env("UNIVOX_OTP_HASH_KEY", required=True)
+UNIVOX_PARTICIPATION_GUARD_KEY = env("UNIVOX_PARTICIPATION_GUARD_KEY", required=True)
+UNIVOX_OTP = {
+    "LENGTH": 6,
+    "TTL_SECONDS": env_int("UNIVOX_OTP_TTL_SECONDS", 10 * 60),
+    "MAX_ATTEMPTS": env_int("UNIVOX_OTP_MAX_ATTEMPTS", 5),
+    "RESEND_COOLDOWN_SECONDS": env_int("UNIVOX_OTP_RESEND_COOLDOWN_SECONDS", 60),
+    "MAX_SENDS_PER_HOUR": env_int("UNIVOX_OTP_MAX_SENDS_PER_HOUR", 5),
+    "TICKET_TTL_SECONDS": env_int("UNIVOX_OTP_TICKET_TTL_SECONDS", 15 * 60),
+}
+# D-013 retention defaults (provisional academic MVP policy, not official CMU policy).
+UNIVOX_RETENTION = {
+    "AUDIT_EVENTS_DAYS": env_int("UNIVOX_RETENTION_AUDIT_EVENTS_DAYS", 365),
+    "UNVERIFIED_ACCOUNTS_DAYS": env_int("UNIVOX_RETENTION_UNVERIFIED_ACCOUNTS_DAYS", 7),
+    "EXPIRED_OTP_HOURS": env_int("UNIVOX_RETENTION_EXPIRED_OTP_HOURS", 24),
+    # Survey-dependent rules; enforced from Phase 2/3 onward.
+    "PARTICIPATION_RECORDS_DAYS_AFTER_CLOSE": 30,
+    "RAW_TEXT_RESPONSES_DAYS_AFTER_CLOSE": 30,
+    "REPORTER_IDENTITY_DAYS_AFTER_RESOLUTION": 90,
+    "INACTIVE_DRAFTS_DAYS": 365,
+    "CLOSED_SURVEY_ARCHIVE_YEARS": 4,
+}
+UNIVOX_CSV_IMPORT = {
+    "MAX_BYTES": env_int("UNIVOX_CSV_IMPORT_MAX_BYTES", 1024 * 1024),
+    "MAX_ROWS": env_int("UNIVOX_CSV_IMPORT_MAX_ROWS", 5000),
+}
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
+    "root": {"handlers": ["console"], "level": env("DJANGO_LOG_LEVEL", "INFO")},
+}
