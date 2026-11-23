@@ -3,14 +3,32 @@
 from django.core.exceptions import ImproperlyConfigured
 
 from .base import *  # noqa: F403
-from .base import ALLOWED_HOSTS, SECRET_KEY, env_bool, env_int
+from .base import (
+    ALLOWED_HOSTS,
+    SECRET_KEY,
+    UNIVOX_OTP_HASH_KEY,
+    UNIVOX_PARTICIPATION_GUARD_KEY,
+    env_bool,
+    env_int,
+)
 
 DEBUG = False
 
-if not ALLOWED_HOSTS:
-    raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS must be set in production.")
-if "insecure" in SECRET_KEY or len(SECRET_KEY) < 50:
-    raise ImproperlyConfigured("DJANGO_SECRET_KEY must be a strong, unique production secret.")
+if not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
+    raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS must be an explicit list in production.")
+
+
+def _require_strong(name: str, value: str, min_length: int) -> None:
+    weak_markers = ("insecure", "change-me", "ci-only", "dev-")
+    if len(value) < min_length or any(marker in value for marker in weak_markers):
+        raise ImproperlyConfigured(f"{name} must be a strong, unique production secret.")
+    if len({SECRET_KEY, UNIVOX_OTP_HASH_KEY, UNIVOX_PARTICIPATION_GUARD_KEY}) != 3:
+        raise ImproperlyConfigured("Production keys must all be different from each other.")
+
+
+_require_strong("DJANGO_SECRET_KEY", SECRET_KEY, 50)
+_require_strong("UNIVOX_OTP_HASH_KEY", UNIVOX_OTP_HASH_KEY, 32)
+_require_strong("UNIVOX_PARTICIPATION_GUARD_KEY", UNIVOX_PARTICIPATION_GUARD_KEY, 32)
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", True)

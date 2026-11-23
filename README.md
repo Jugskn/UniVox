@@ -130,8 +130,8 @@ uv pip compile requirements-dev.in --generate-hashes --python-version 3.13 --pyt
 
 Everything comes from environment variables (see `.env.example`). Settings modules:
 `config.settings.dev` (default in Compose), `config.settings.test`, and
-`config.settings.prod` (HTTPS-only cookies, HSTS, SSL redirect; refuses a weak
-`DJANGO_SECRET_KEY` or empty `DJANGO_ALLOWED_HOSTS`).
+`config.settings.prod` (HTTPS-only cookies, HSTS, SSL redirect). It refuses to start with
+weak, placeholder or reused keys, or with an empty or wildcard `DJANGO_ALLOWED_HOSTS`.
 
 | Variable | Purpose |
 |---|---|
@@ -142,6 +142,7 @@ Everything comes from environment variables (see `.env.example`). Settings modul
 | `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `CSRF_TRUSTED_ORIGINS` | Explicit comma-separated allow-lists. |
 | `UNIVOX_RETENTION_*`, `UNIVOX_OTP_*`, `UNIVOX_THROTTLE_*`, `UNIVOX_CSV_IMPORT_*` | Policy knobs. Defaults follow D-013 and `docs/API.md`. |
 | `UNIVOX_NUM_PROXIES` | Trusted reverse proxies in front of the API (for client IPs). |
+| `UNIVOX_MAX_REQUEST_BYTES` | Request body cap, enforced before parsing (default about 2 MiB). |
 
 ## Known limitations (Phase 1)
 

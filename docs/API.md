@@ -12,7 +12,7 @@ privacy. Surveys arrive in Phase 2.
 | Authentication | Django session cookie `univox_session` (HttpOnly, SameSite=Lax, Secure in production). Decision D-021. |
 | CSRF | Every unsafe request (POST/PUT/PATCH/DELETE), **including anonymous ones** such as login, must send `X-CSRFToken` with the value of the `csrftoken` cookie. Get it from `GET /auth/csrf`. |
 | Errors | `{"error": {"code": "...", "message": "...", "details": {...}}}`. `details` holds field errors for `validation_error` and `retry_after_seconds` for `throttled`. |
-| Status codes | 400 `validation_error` / `business_rule_violation`, 401 `not_authenticated` / `invalid_credentials`, 403 `permission_denied` (or a specific code such as `self_review_forbidden`), 404 `not_found`, 405 `method_not_allowed`, 409 `conflict`, 429 `throttled`, 503 readiness failure. |
+| Status codes | 400 `validation_error` / `business_rule_violation`, 401 `not_authenticated` / `invalid_credentials`, 403 `permission_denied` (or a specific code such as `self_review_forbidden`), 404 `not_found`, 405 `method_not_allowed`, 409 `conflict`, 413 `payload_too_large` (body above `UNIVOX_MAX_REQUEST_BYTES`, about 2 MiB by default), 429 `throttled`, 503 readiness failure. |
 | Pagination | `?page=N&page_size=M` (default 20, max 100). Lists return `{count, next, previous, results}`. |
 | Filtering | Exact-match filters as query parameters; `?search=` free text; `?ordering=field` or `-field`. Each list below names its filters. |
 | IDs | UUIDs for users, membership records, organizations, requests and assignments. Integers for colleges and audit events. |
