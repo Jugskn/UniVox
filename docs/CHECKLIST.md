@@ -276,3 +276,10 @@ and 404; no membership data or creator identity in responses; bounded query coun
 
 ## M2.10 — Final integration and verification `[~]`
 - [x] All 20 verification items in `docs/PHASE2_EVIDENCE.md`.
+
+## M2.11 — Behavioral decisions D-031 to D-033 (2026-11-24) `[~]`
+- [x] D-031: `AFTER_PARTICIPATION` stays participant-only after closure, for every audience (tested).
+- [x] D-032: revocation closes active surveys (`REVOKED`) and cancels scheduled ones (back to `DRAFT`) in the revocation transaction; idempotent; atomic (rollback tested); nothing marked `REMOVED`; cancelled surveys cannot activate or be published until re-accreditation.
+- [x] D-033: `results_access` grants oversight to active creators and administrators for every timing × audience combination, flagged `oversight=True`; it never opens unopened surveys and never releases unmoderated text.
+
+**Acceptance:** `tests/test_survey_revocation.py` (11) and the D-031/D-033 cases in `tests/test_results_policy.py` pass; full regression suite, Ruff, migration check and OpenAPI validation pass.

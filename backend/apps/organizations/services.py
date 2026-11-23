@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from django.apps import apps
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
@@ -175,12 +176,25 @@ def revoke_accreditation(*, actor, organization_id, reason: str, http_request=No
                 reason=f"Accreditation revoked: {reason}",
                 http_request=http_request,
             )
+        # D-032: close active surveys and cancel scheduled ones in the same transaction.
+        surveys = {"closed": 0, "unscheduled": 0}
+        if apps.is_installed("apps.surveys"):
+            from apps.surveys.services import handle_organization_revoked
+
+            surveys = handle_organization_revoked(
+                organization=org, actor=actor, http_request=http_request
+            )
         record_event(
             Actions.ORGANIZATION_REVOKED,
             actor=actor,
             target=org,
             request=http_request,
-            payload={"reason": reason, "assignments_ended": len(active)},
+            payload={
+                "reason": reason,
+                "assignments_ended": len(active),
+                "surveys_closed": surveys["closed"],
+                "surveys_unscheduled": surveys["unscheduled"],
+            },
         )
     return org
 

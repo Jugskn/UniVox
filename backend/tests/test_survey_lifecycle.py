@@ -241,15 +241,6 @@ def test_effective_status_does_not_wait_for_the_scheduler(survey_env):
     assert data["accepting_responses"] is False
 
 
-def test_scheduled_activation_is_unaffected_by_revocation(survey_env):
-    survey = scheduled(survey_env.org, survey_env.creator)
-    revoke_accreditation(actor=survey_env.admin, organization_id=survey_env.org.pk, reason="r")
-    Survey.objects.filter(pk=survey.pk).update(starts_at=timezone.now() - timedelta(minutes=1))
-    run_scheduler()
-    survey.refresh_from_db()
-    assert survey.status == SurveyStatus.ACTIVE  # documented default; admins can remove it
-
-
 # --- Administrative removal -----------------------------------------------------------------
 
 

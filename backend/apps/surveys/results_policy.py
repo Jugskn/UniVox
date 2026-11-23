@@ -5,9 +5,14 @@ Two independent dimensions, both required for an ordinary viewer:
 - audience: EVERYONE, ELIGIBLE_MEMBERS or CREATORS_AND_ADMINS;
 - timing: LIVE, AFTER_PARTICIPATION or AFTER_CLOSING.
 
-Active creators of the owning organization and administrators always pass (creators see
-aggregates, never identity-linked answers). Small-group suppression (D-029) is applied on
-top of a positive decision in Phase 3; nothing here computes or fabricates counts.
+Oversight (D-033): active creators of the owning organization and administrators may see
+the available aggregates whatever the release timing. Such a decision carries
+``oversight=True``. It never authorizes respondent identities, raw private responses,
+small-group results suppressed under D-029, or unmoderated text as public text: the
+Phase 3 engine applies those protections to every decision, oversight included.
+
+AFTER_PARTICIPATION (D-031) stays restricted to participants after closure; closing alone
+does not open results to anyone else. Nothing here computes or fabricates counts.
 """
 
 from __future__ import annotations
@@ -26,6 +31,8 @@ from .models import ResultsAudience, ResultsTiming, SurveyStatus, TextResponseVi
 class ResultsDecision:
     visible: bool
     reason: str  # machine-readable; never includes counts
+    # True when access comes from the oversight role (D-033), not the public release rules.
+    oversight: bool = False
 
     def __bool__(self) -> bool:
         return self.visible
@@ -39,10 +46,10 @@ def results_access(
         return ResultsDecision(False, "not_open")
     if state == SurveyStatus.REMOVED:
         if is_administrator(user):
-            return ResultsDecision(True, "administrator")
+            return ResultsDecision(True, "administrator", oversight=True)
         return ResultsDecision(False, "removed")
     if is_administrator(user) or is_survey_manager(user, survey):
-        return ResultsDecision(True, "organization_or_administrator")
+        return ResultsDecision(True, "organization_or_administrator", oversight=True)
 
     audience = survey.results_audience
     if audience == ResultsAudience.CREATORS_AND_ADMINS:

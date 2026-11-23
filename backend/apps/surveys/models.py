@@ -81,6 +81,7 @@ class TextResponseVisibility(models.TextChoices):
 class CloseKind(models.TextChoices):
     SCHEDULED = "SCHEDULED", "Closed at the scheduled end"
     MANUAL = "MANUAL", "Closed manually"
+    REVOKED = "REVOKED", "Closed because the organization's accreditation was revoked"
 
 
 class RemovalCategory(models.TextChoices):

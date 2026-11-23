@@ -228,6 +228,45 @@ The original proposed text, kept for the record:
 - There is no indefinite retention exception for administrator identities or personal
   information.
 
+## D-031 AFTER_PARTICIPATION results after closure — Approved (2026-11-24)
+*History:* Phase 2 implementation default, flagged as an open question; approved on
+2026-11-24.
+- Results configured as `AFTER_PARTICIPATION` stay restricted to participants after the
+  survey closes. Closure alone does not unlock them for non-participants.
+- The separately configured results audience and the privacy safeguards always apply.
+- Authorized creators and administrators have oversight access to available aggregates
+  (D-033), subject to small-group suppression and anonymity requirements.
+- Implemented in the rule service `results_access`. The result engine itself is Phase 3.
+
+## D-032 Surveys of a revoked organization — Approved (2026-11-24)
+*History:* Phase 2 default "published surveys keep their schedule" (owner might prefer
+automatic closure); replaced on 2026-11-24.
+- Revoking accreditation closes the organization's active surveys
+  (`close_kind = REVOKED`) and cancels its scheduled surveys, which return to `DRAFT`, so
+  they cannot activate later.
+- Survey metadata (including the planned schedule), existing removal records and audit
+  history are kept. Every closure and cancellation is audited, and the revocation event
+  records the counts.
+- It runs in the same transaction as the revocation (atomic). Running it again changes
+  nothing (idempotent).
+- A revoked organization cannot create or publish surveys: creator assignments end, and
+  readiness reports `organization_not_accredited`. Re-accreditation plus a new creator
+  assignment allows publication again.
+- Surveys are **not** marked `REMOVED`. Removal stays a separate administrative action.
+- Due transitions are applied first. A survey whose start already passed is closed rather
+  than cancelled; one whose end already passed is closed as scheduled.
+
+## D-033 Creator and administrator aggregate access — Approved (2026-11-24)
+*History:* Phase 2 implementation default; approved on 2026-11-24.
+- Active creators of the owning organization and administrators may access the available
+  aggregate results whatever the survey's public release timing.
+- This never authorizes access to respondent identities, raw private responses,
+  suppressed small-group results (D-029) or unmoderated public text.
+- `results_access` marks such decisions `oversight=True`. The Phase 3 results engine must
+  apply all of these protections to every decision, oversight included.
+- Former creators (assignment ended, for example by revocation) lose oversight access.
+  Administrators keep it, including for removed surveys.
+
 ## Phase 2 implementation defaults (2026-11-23) — owner may revise
 These are parameter choices inside approved decisions, not new architecture.
 
@@ -250,7 +289,7 @@ These are parameter choices inside approved decisions, not new architecture.
   organization and administrators may always see aggregates (CLAUDE.md: creators see
   aggregated results). Other viewers need both the audience and the timing rule.
   `AFTER_PARTICIPATION` is applied strictly: closing the survey does not open results to
-  non-participants. *Open question for the owner, Phase 3.*
+  non-participants. **Approved as D-031 and D-033 (2026-11-24).**
 - **Text responses:** private by default. `PUBLIC_AFTER_MODERATION` releases a text answer
   only once Phase 3 moderation approves it.
 - **Scheduler:** `manage.py run_survey_lifecycle` applies due activations and closures and
@@ -267,7 +306,8 @@ These are parameter choices inside approved decisions, not new architecture.
 - **Revoked organizations:** a survey cannot be created or published for an organization
   that is not accredited. Surveys published before a revocation keep their schedule;
   revocation ends every creator assignment, so only administrators can then close or remove
-  them. *Owner may prefer automatic closure on revocation.*
+  them. **Superseded by D-032 (2026-11-24):** revocation now closes active surveys and
+  cancels scheduled ones.
 
 ## Pending decisions (not covered by the restored Phase 0 list)
 

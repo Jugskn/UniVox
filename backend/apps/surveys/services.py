@@ -740,3 +740,57 @@ def run_due_transitions(now: datetime | None = None) -> dict:
 
 def inactive_draft_cutoff(now: datetime) -> datetime:
     return now - timedelta(days=settings.UNIVOX_RETENTION["INACTIVE_DRAFTS_DAYS"])
+
+
+# --- Organization revocation (D-032) -------------------------------------------------------
+
+
+def handle_organization_revoked(*, organization, actor, http_request=None) -> dict:
+    """Close the organization's active surveys and cancel its scheduled ones (D-032).
+
+    Must run inside the revocation transaction, so revocation and its survey effects commit
+    or roll back together. Idempotent: a second run finds nothing active or scheduled.
+    Cancelled schedules return to DRAFT (no responses can exist before a survey opens), and
+    a draft cannot be published again while the organization is not accredited. Surveys are
+    never marked REMOVED here; that stays a separate administrative action. Due transitions
+    are applied first, so a survey whose start or end already passed is treated as it is
+    shown to readers.
+    """
+    summary = {"closed": 0, "unscheduled": 0}
+    now = timezone.now()
+    surveys = (
+        Survey.objects.select_for_update()
+        .filter(
+            organization=organization,
+            status__in=[SurveyStatus.SCHEDULED, SurveyStatus.ACTIVE],
+        )
+        .order_by("pk")
+    )
+    for survey in surveys:
+        _apply_due_transitions(survey, now, source="accreditation_revoked")
+        if survey.status == SurveyStatus.SCHEDULED:
+            survey.status = SurveyStatus.DRAFT
+            survey.published_at = None
+            survey.save()
+            record_event(
+                Actions.SURVEY_UNSCHEDULED,
+                actor=actor,
+                target=survey,
+                request=http_request,
+                payload={"source": "accreditation_revoked"},
+            )
+            summary["unscheduled"] += 1
+        elif survey.status == SurveyStatus.ACTIVE:
+            survey.status = SurveyStatus.CLOSED
+            survey.closed_at = now
+            survey.close_kind = CloseKind.REVOKED
+            survey.save()
+            record_event(
+                Actions.SURVEY_CLOSED,
+                actor=actor,
+                target=survey,
+                request=http_request,
+                payload={"kind": CloseKind.REVOKED, "source": "accreditation_revoked"},
+            )
+            summary["closed"] += 1
+    return summary

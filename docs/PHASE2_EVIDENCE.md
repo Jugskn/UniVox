@@ -80,9 +80,17 @@ renaming a generated name, the `--loop` sleep) and `DEBUG` paths.
 | R-10 | Production cover storage is not chosen; Render's disk is ephemeral | Choose a free object store in Phase 7; `check --deploy` reports `univox.I001` until then |
 | R-11 | Scheduled transitions need a production scheduler (D-030); stored state can lag | Reads use the effective state; Phase 3 submission must also call `accepts_responses()` |
 | R-12 | A refused lifecycle request rolls back a due transition it applied first | Harmless: reads show the effective state, and the scheduler persists it |
-| R-13 | `AFTER_PARTICIPATION` is strict: closing does not open results to non-participants | Owner decision in Phase 3 |
-| R-14 | Surveys published before an organization's revocation keep their schedule | Owner may prefer automatic closure on revocation |
+| R-13 | `AFTER_PARTICIPATION` is strict: closing does not open results to non-participants | **Resolved:** approved as D-031 (2026-11-24) |
+| R-14 | Surveys published before an organization's revocation keep their schedule | **Resolved:** D-032 (2026-11-24) closes active and cancels scheduled surveys on revocation |
 | R-15 | Aggregate CSV exports (Phase 3) must neutralize formula-like titles and prompts | Escape at export time |
 | R-16 | The development scheduler uses a sleep loop and restarts with Compose | Development only |
 
 Phase 1 risks R-1 to R-9 are unchanged.
+
+## 5. Decisions D-031 to D-033 (2026-11-24)
+
+After the revocation integration (D-032) and the results-policy updates (D-031, D-033): the
+full suite gave **681 passed, 95.04% coverage** (25 new tests; one
+superseded test, "scheduled activation is unaffected by revocation", was removed). Ruff, `makemigrations
+--check` (new migration `surveys.0002_close_kind_revoked`, which only changes the choices) and
+OpenAPI validation (0 warnings, 81 operations) are clean. Risks R-13 and R-14 are resolved.

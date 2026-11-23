@@ -102,7 +102,7 @@ Over-limit requests still answer 202, but nothing is sent.
 | POST | `/admin/accreditation-requests/{id}/reject/` | `{reason}` required. |
 | GET | `/admin/organizations/` | Filters `status`; search name, acronym, reference. Organizations are created only by approving requests. |
 | GET, PATCH | `/admin/organizations/{id}/` | `name, acronym, description` are editable; status changes only through revocation or approval. |
-| POST | `/admin/organizations/{id}/revoke-accreditation/` | `{reason}` → status REVOKED; every active creator assignment ends (history kept). |
+| POST | `/admin/organizations/{id}/revoke-accreditation/` | `{reason}` → status REVOKED; every active creator assignment ends (history kept). In the same transaction (D-032) its active surveys close (`close_kind: REVOKED`) and its scheduled surveys return to `DRAFT`; nothing is marked `REMOVED`. Revoking twice → 409. |
 | GET | `/admin/organizations/{id}/representatives/` | Full assignment history of the organization. |
 | POST | `/admin/organizations/{id}/representatives/` | `{user, reason}` → 201. Requires an accredited organization and a user with an active membership record. Self-assignment → 403 `self_assignment_forbidden`; a duplicate active assignment → 409. |
 | GET | `/admin/representatives/` | All assignments. Filters `organization, user, role, active`. |
@@ -255,9 +255,12 @@ in the `survey.removed` audit event, which the 12-month audit retention deletes 
 
 `results_timing` and `results_audience` are independent settings, locked at publication. The
 rule service `apps.surveys.results_policy.results_access(user, survey, has_participated=…)`
-grants access only when **both** pass. Active creators of the organization and
-administrators always pass. Nothing is shown before the survey opens, and a removed survey's
-results are for administrators only. `may_release_text_response` releases a text answer
+grants access only when **both** pass. `AFTER_PARTICIPATION` stays participant-only after
+closure (D-031). Active creators of the organization and administrators have oversight
+access to available aggregates whatever the timing (D-033). Such decisions carry
+`oversight: true` and never cover respondent identities, raw private responses,
+suppressed small groups or unmoderated text. Nothing is shown before the survey opens,
+and a removed survey's results are for administrators only. `may_release_text_response` releases a text answer
 only when the survey opted in (`PUBLIC_AFTER_MODERATION`) **and** moderation approved it.
 Phase 2 exposes no counts.
 
