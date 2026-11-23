@@ -47,6 +47,11 @@ services:
         condition: service_healthy
 
   api:
+    # Same image as `migrate`; declaring the build here too stops Compose from trying to
+    # pull it from a registry on a fresh clone.
+    build:
+      context: ./backend
+      target: dev
     image: univox-api:${UNIVOX_IMAGE_TAG:-dev}
     environment: *api-env
     volumes:

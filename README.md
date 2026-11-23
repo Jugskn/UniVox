@@ -25,7 +25,7 @@ backend/            Django project (config/ settings, apps/ domain apps, tests/)
   apps/organizations accreditation requests, organizations, creator assignments
   apps/privacy      retention policy and cleanup, account withdrawal, participation guard
 design-references/  univox-interface.png (the only visual reference, for Phase 5)
-docs/               DECISIONS.md, CHECKLIST.md, API.md, CI.md
+docs/               DECISIONS.md, CHECKLIST.md, API.md, CI.md, PHASE1_EVIDENCE.md
 scripts/ci/         repository hygiene check
 .github/workflows/  ci.yml (self-hosted runner; not active until a repo exists)
 ```

@@ -162,11 +162,15 @@ Evidence: every workflow step was run locally with the workflow's commands in an
 - The workflow file is valid and its steps run locally with the same commands.
 - The workflow cannot run until a GitHub repo and runner exist, and the owner approves both.
 
-## M1.8 — Final Phase 1 verification and test evidence `[ ]`
+## M1.8 — Final Phase 1 verification and test evidence `[~]`
 **Tasks**
-- [ ] Full test suite with a coverage report, plus a fresh-clone `docker compose up` check.
-- [ ] Security review of auth, OTP, RBAC, CSV import and secrets.
-- [ ] Evidence summary: commands, outputs, coverage, and known risks.
+- [x] Full test suite with a coverage report, plus a fresh-clone `docker compose up` check.
+- [x] Security review of auth, OTP, RBAC, CSV import and secrets.
+- [x] Evidence summary: commands, outputs, coverage, and known risks.
+
+Evidence: `docs/PHASE1_EVIDENCE.md`: 368 tests passed, 94% coverage; fresh clone healthy and
+migrated on an empty database; security review fixed two issues (request-size cap,
+production key validation); known risks R-1 to R-9.
 
 **Acceptance criteria**
 - All tests and lint pass. Migrations apply cleanly on an empty database.
