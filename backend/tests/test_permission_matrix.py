@@ -1,0 +1,279 @@
+"""M1.4 acceptance: every Phase 1 endpoint x role (anonymous, participant, creator, admin).
+
+"Allowed" means the permission layer let the request through: the response is not a
+permission denial (a 400 validation error or a 401 invalid_credentials from a failed login
+still counts as reaching the endpoint). Denied means exactly 401 not_authenticated for
+anonymous callers and 403 permission_denied for authenticated callers without the role.
+A completeness check fails when a new API
+route is added without a row here.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import pytest
+from django.urls import URLPattern, URLResolver, get_resolver
+
+pytestmark = pytest.mark.django_db
+
+ROLES = ("anonymous", "participant", "creator", "admin")
+
+# Access levels -> roles that are allowed.
+PUBLIC = set(ROLES)
+VERIFIED = {"participant", "creator", "admin"}
+MEMBER = {"participant", "creator", "admin"}  # verified + active membership record
+CREATOR_OR_ADMIN = {"creator", "admin"}
+ADMIN = {"admin"}
+
+
+@dataclass(frozen=True)
+class Endpoint:
+    name: str  # URL name, for the completeness check
+    method: str
+    path: str  # may contain {placeholders} filled from the `objects` fixture
+    allowed: frozenset
+    data: dict | None = None
+    format: str = "json"
+
+    def __str__(self):
+        return f"{self.method} {self.path}"
+
+
+def ep(name, method, path, allowed, data=None, fmt="json"):
+    return Endpoint(name, method, path, frozenset(allowed), data, fmt)
+
+
+ENDPOINTS = [
+    # health / schema
+    ep("health-live", "get", "/api/v1/health/live", PUBLIC),
+    ep("health-ready", "get", "/api/v1/health/ready", PUBLIC),
+    ep("schema", "get", "/api/v1/schema/", PUBLIC),
+    ep("schema-docs", "get", "/api/v1/schema/docs/", PUBLIC),
+    # auth (anonymous flows are public; the request body decides the outcome)
+    ep("auth-csrf", "get", "/api/v1/auth/csrf", PUBLIC),
+    ep(
+        "auth-register-otp",
+        "post",
+        "/api/v1/auth/register/request-otp",
+        PUBLIC,
+        {"email": "m@cmu.edu.ph"},
+    ),
+    ep(
+        "auth-register-verify",
+        "post",
+        "/api/v1/auth/register/verify-otp",
+        PUBLIC,
+        {"email": "m@cmu.edu.ph", "code": "000000"},
+    ),
+    ep(
+        "auth-register-complete",
+        "post",
+        "/api/v1/auth/register/complete",
+        PUBLIC,
+        {"ticket": "x", "password": "x"},
+    ),
+    ep(
+        "auth-login",
+        "post",
+        "/api/v1/auth/login",
+        PUBLIC,
+        {"email": "m@cmu.edu.ph", "password": "bad"},
+    ),
+    ep("auth-logout", "post", "/api/v1/auth/logout", VERIFIED),
+    ep(
+        "auth-recovery-otp",
+        "post",
+        "/api/v1/auth/password-recovery/request-otp",
+        PUBLIC,
+        {"email": "m@cmu.edu.ph"},
+    ),
+    ep(
+        "auth-recovery-verify",
+        "post",
+        "/api/v1/auth/password-recovery/verify-otp",
+        PUBLIC,
+        {"email": "m@cmu.edu.ph", "code": "000000"},
+    ),
+    ep(
+        "auth-recovery-complete",
+        "post",
+        "/api/v1/auth/password-recovery/complete",
+        PUBLIC,
+        {"ticket": "x", "password": "x"},
+    ),
+    ep("auth-me", "get", "/api/v1/auth/me", VERIFIED),
+    ep("auth-me", "patch", "/api/v1/auth/me", VERIFIED, {"display_name": "N"}),
+    # admin: colleges
+    ep("admin-college-list", "get", "/api/v1/admin/colleges/", ADMIN),
+    ep(
+        "admin-college-list",
+        "post",
+        "/api/v1/admin/colleges/",
+        ADMIN,
+        {"code": "NEW", "name": "New College"},
+    ),
+    ep("admin-college-detail", "get", "/api/v1/admin/colleges/{college}/", ADMIN),
+    ep(
+        "admin-college-detail",
+        "patch",
+        "/api/v1/admin/colleges/{college}/",
+        ADMIN,
+        {"name": "Renamed"},
+    ),
+    ep(
+        "admin-college-detail",
+        "put",
+        "/api/v1/admin/colleges/{college}/",
+        ADMIN,
+        {"code": "SPARE", "name": "Spare"},
+    ),
+    ep("admin-college-detail", "delete", "/api/v1/admin/colleges/{college}/", ADMIN),
+    # admin: memberships
+    ep("admin-membership-list", "get", "/api/v1/admin/memberships/", ADMIN),
+    ep(
+        "admin-membership-list",
+        "post",
+        "/api/v1/admin/memberships/",
+        ADMIN,
+        {
+            "institutional_email": "fresh@cmu.edu.ph",
+            "full_name": "F",
+            "member_type": "FACULTY",
+            "college": "CAS",
+        },
+    ),
+    ep("admin-membership-detail", "get", "/api/v1/admin/memberships/{record}/", ADMIN),
+    ep(
+        "admin-membership-detail",
+        "patch",
+        "/api/v1/admin/memberships/{record}/",
+        ADMIN,
+        {"full_name": "Renamed"},
+    ),
+    ep(
+        "admin-membership-detail",
+        "put",
+        "/api/v1/admin/memberships/{record}/",
+        ADMIN,
+        {
+            "institutional_email": "spare@cmu.edu.ph",
+            "full_name": "S",
+            "member_type": "FACULTY",
+            "college": "CAS",
+        },
+    ),
+    ep("admin-membership-detail", "delete", "/api/v1/admin/memberships/{record}/", ADMIN),
+    ep(
+        "admin-membership-import-csv",
+        "post",
+        "/api/v1/admin/memberships/import/",
+        ADMIN,
+        {},
+        "multipart",
+    ),
+    # admin: users and roles
+    ep("admin-user-list", "get", "/api/v1/admin/users/", ADMIN),
+    ep("admin-user-detail", "get", "/api/v1/admin/users/{participant}/", ADMIN),
+    ep(
+        "admin-user-grant-administrator",
+        "post",
+        "/api/v1/admin/users/{participant}/grant-administrator/",
+        ADMIN,
+        {"reason": "r"},
+    ),
+    ep(
+        "admin-user-revoke-administrator",
+        "post",
+        "/api/v1/admin/users/{participant}/revoke-administrator/",
+        ADMIN,
+        {"reason": "r"},
+    ),
+    # admin: audit
+    ep("admin-audit-event-list", "get", "/api/v1/admin/audit-events/", ADMIN),
+    ep("admin-audit-event-detail", "get", "/api/v1/admin/audit-events/{event}/", ADMIN),
+]
+
+
+@pytest.fixture
+def actors(make_user, client_for, api_client):
+    from tests.matrix_support import make_creator
+
+    participant = make_user()
+    admin = make_user(admin=True)
+    creator, organization = make_creator(make_user, admin)
+    clients = {
+        "anonymous": api_client,
+        "participant": client_for(participant),
+        "creator": client_for(creator),
+        "admin": client_for(admin),
+    }
+    return clients, {
+        "participant": participant,
+        "admin": admin,
+        "creator": creator,
+        "organization": organization,
+    }
+
+
+@pytest.fixture
+def objects(actors, college, make_membership):
+    from apps.audit.service import record_event
+    from apps.memberships.models import College
+    from tests.matrix_support import extra_objects
+
+    _, people = actors
+    spare_college = College.objects.create(code="SPARE", name="Spare College")
+    record = make_membership(email="spare@cmu.edu.ph", member_type="FACULTY")
+    return {
+        "college": spare_college.pk,
+        "record": record.pk,
+        "participant": people["participant"].pk,
+        "event": record_event("matrix.seed").pk,
+        **extra_objects(people),
+    }
+
+
+@pytest.mark.parametrize("endpoint", ENDPOINTS, ids=str)
+@pytest.mark.parametrize("role", ROLES)
+def test_permission_matrix(endpoint, role, actors, objects):
+    clients, _ = actors
+    client = clients[role]
+    path = endpoint.path.format(**objects)
+    response = getattr(client, endpoint.method)(path, endpoint.data, format=endpoint.format)
+    code = _error_code(response)
+    if role in endpoint.allowed:
+        assert code not in DENIAL_CODES, (
+            f"{role} should reach {endpoint}: got {response.status_code} {response.content[:200]}"
+        )
+    else:
+        expected = (401, "not_authenticated") if role == "anonymous" else (403, "permission_denied")
+        assert (response.status_code, code) == expected, (
+            f"{role} must be denied on {endpoint}: got {response.status_code} {code}"
+        )
+
+
+DENIAL_CODES = {"not_authenticated", "permission_denied"}
+
+
+def _error_code(response) -> str | None:
+    if response.status_code < 400 or "json" not in response.get("Content-Type", ""):
+        return None
+    return response.json().get("error", {}).get("code")
+
+
+def _url_names(patterns, prefix="") -> set[str]:
+    names = set()
+    for pattern in patterns:
+        if isinstance(pattern, URLResolver):
+            names |= _url_names(pattern.url_patterns, prefix + str(pattern.pattern))
+        elif isinstance(pattern, URLPattern) and pattern.name:
+            names.add(pattern.name)
+    return names
+
+
+def test_matrix_covers_every_api_route():
+    routed = _url_names(get_resolver().url_patterns)
+    covered = {endpoint.name for endpoint in ENDPOINTS}
+    assert routed - covered == set(), "API routes missing from the permission matrix"
+    assert covered - routed == set(), "matrix rows for routes that do not exist"
