@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app
 RUN groupadd --system app && useradd --system --gid app --home /app app \
-    && mkdir -p /app/var/mail && chown -R app:app /app
+    && mkdir -p /app/var/mail /app/var/media && chown -R app:app /app
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --require-hashes -r /tmp/requirements.txt
 

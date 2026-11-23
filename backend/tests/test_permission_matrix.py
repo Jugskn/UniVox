@@ -1,4 +1,6 @@
-"""M1.4 acceptance: every Phase 1 endpoint x role (anonymous, participant, creator, admin).
+"""M1.4/M2.9 acceptance: every Phase 1 and 2 endpoint x role.
+
+Roles: anonymous, participant, creator, admin.
 
 "Allowed" means the permission layer let the request through: the response is not a
 permission denial (a 400 validation error or a 401 invalid_credentials from a failed login
@@ -23,6 +25,7 @@ PUBLIC = set(ROLES)
 VERIFIED = {"participant", "creator", "admin"}
 MEMBER = {"participant", "creator", "admin"}  # verified + active membership record
 CREATOR_OR_ADMIN = {"creator", "admin"}
+CREATOR = {"creator"}  # an active creator of the survey's organization
 ADMIN = {"admin"}
 
 
@@ -282,6 +285,100 @@ ENDPOINTS = [
         ADMIN,
         {"reason": "r"},
     ),
+    # --- Phase 2: public discovery (drafts and removed surveys are 404 for everyone) ---
+    ep("survey-list", "get", "/api/v1/surveys/", PUBLIC),
+    ep("survey-detail", "get", "/api/v1/surveys/{live}/", PUBLIC),
+    ep("survey-eligibility", "get", "/api/v1/surveys/{live}/eligibility/", PUBLIC),
+    ep("survey-cover", "get", "/api/v1/surveys/{live}/cover/", PUBLIC),
+    # --- Phase 2: creator workspace ---
+    ep("creator-survey-list", "get", "/api/v1/creator/surveys/", CREATOR),
+    ep(
+        "creator-survey-list",
+        "post",
+        "/api/v1/creator/surveys/",
+        CREATOR,
+        {"organization": "{org}", "title": "Matrix new"},
+    ),
+    ep("creator-survey-detail", "get", "/api/v1/creator/surveys/{draft}/", CREATOR),
+    ep(
+        "creator-survey-detail",
+        "patch",
+        "/api/v1/creator/surveys/{draft}/",
+        CREATOR,
+        {"title": "Renamed"},
+    ),
+    ep("creator-survey-detail", "delete", "/api/v1/creator/surveys/{draft}/", CREATOR),
+    ep("creator-survey-readiness", "get", "/api/v1/creator/surveys/{draft}/readiness/", CREATOR),
+    ep("creator-survey-preview", "get", "/api/v1/creator/surveys/{draft}/preview/", CREATOR),
+    ep("creator-survey-publish", "post", "/api/v1/creator/surveys/{draft}/publish/", CREATOR),
+    ep(
+        "creator-survey-unschedule",
+        "post",
+        "/api/v1/creator/surveys/{draft}/unschedule/",
+        CREATOR,
+    ),
+    ep("creator-survey-close", "post", "/api/v1/creator/surveys/{live}/close/", CREATOR),
+    ep(
+        "creator-survey-cover",
+        "put",
+        "/api/v1/creator/surveys/{draft}/cover/",
+        CREATOR,
+        {},
+        "multipart",
+    ),
+    ep("creator-survey-cover", "delete", "/api/v1/creator/surveys/{draft}/cover/", CREATOR),
+    ep("creator-question-list", "get", "/api/v1/creator/surveys/{draft}/questions/", CREATOR),
+    ep(
+        "creator-question-list",
+        "post",
+        "/api/v1/creator/surveys/{draft}/questions/",
+        CREATOR,
+        {"prompt": "P", "question_type": "RATING"},
+    ),
+    ep(
+        "creator-question-detail",
+        "get",
+        "/api/v1/creator/surveys/{draft}/questions/{question}/",
+        CREATOR,
+    ),
+    ep(
+        "creator-question-detail",
+        "patch",
+        "/api/v1/creator/surveys/{draft}/questions/{question}/",
+        CREATOR,
+        {"prompt": "Changed"},
+    ),
+    ep(
+        "creator-question-detail",
+        "delete",
+        "/api/v1/creator/surveys/{draft}/questions/{question}/",
+        CREATOR,
+    ),
+    ep(
+        "creator-question-reorder",
+        "post",
+        "/api/v1/creator/surveys/{draft}/questions/reorder/",
+        CREATOR,
+        {"question_ids": ["{question}"]},
+    ),
+    # --- Phase 2: administrative oversight ---
+    ep("admin-survey-list", "get", "/api/v1/admin/surveys/", ADMIN),
+    ep("admin-survey-detail", "get", "/api/v1/admin/surveys/{draft}/", ADMIN),
+    ep(
+        "admin-survey-remove",
+        "post",
+        "/api/v1/admin/surveys/{live}/remove/",
+        ADMIN,
+        {"reason_category": "SPAM", "note": "m"},
+    ),
+    ep("admin-survey-close", "post", "/api/v1/admin/surveys/{live}/close/", ADMIN),
+    ep("admin-survey-removal-list", "get", "/api/v1/admin/survey-removals/", ADMIN),
+    ep(
+        "admin-survey-removal-detail",
+        "get",
+        "/api/v1/admin/survey-removals/{removal}/",
+        ADMIN,
+    ),
 ]
 
 
@@ -330,10 +427,7 @@ def test_permission_matrix(endpoint, role, actors, objects):
     clients, _ = actors
     client = clients[role]
     path = endpoint.path.format(**objects)
-    data = {
-        key: value.format(**objects) if isinstance(value, str) else value
-        for key, value in (endpoint.data or {}).items()
-    }
+    data = {key: _fill(value, objects) for key, value in (endpoint.data or {}).items()}
     response = getattr(client, endpoint.method)(path, data, format=endpoint.format)
     code = _error_code(response)
     if role in endpoint.allowed:
@@ -348,6 +442,14 @@ def test_permission_matrix(endpoint, role, actors, objects):
 
 
 DENIAL_CODES = {"not_authenticated", "permission_denied"}
+
+
+def _fill(value, objects):
+    if isinstance(value, str):
+        return value.format(**objects)
+    if isinstance(value, list):
+        return [_fill(item, objects) for item in value]
+    return value
 
 
 def _error_code(response) -> str | None:

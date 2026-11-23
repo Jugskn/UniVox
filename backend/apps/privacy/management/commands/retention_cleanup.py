@@ -17,14 +17,13 @@ from apps.audit.models import AuditEvent
 from apps.audit.service import Actions, record_event
 from apps.privacy.retention import RetentionPolicy
 
-TASKS = ("unverified-accounts", "expired-otps", "audit-events")
-# Survey-dependent rules from D-013; the data they apply to arrives in Phases 2-3.
+TASKS = ("unverified-accounts", "expired-otps", "audit-events", "inactive-drafts")
+# Survey-dependent rules from D-013 whose data arrives in Phase 3.
 DEFERRED = (
     "participation records (30 days after close)",
     "raw text responses (30 days after close)",
     "reporter identity links (90 days after resolution)",
-    "inactive drafts (12 months)",
-    "closed survey archive (4 years)",
+    "closed survey archive and removal records (4 years; needs Phase 3 response data)",
 )
 
 
@@ -52,6 +51,8 @@ class Command(BaseCommand):
                 summary["expired-otps"] = self._otps(now - policy.expired_otps, dry_run)
             if "audit-events" in selected:
                 summary["audit-events"] = self._audit(now - policy.audit_events, dry_run)
+            if "inactive-drafts" in selected:
+                summary["inactive-drafts"] = self._drafts(now - policy.inactive_drafts, dry_run)
             if not dry_run and any(summary.values()):
                 record_event(
                     Actions.RETENTION_CLEANUP, payload={"removed": summary, "source": "cli"}
@@ -62,7 +63,7 @@ class Command(BaseCommand):
         for name, count in summary.items():
             self.stdout.write(f"  {name}: {count}")
         if task == "all":
-            self.stdout.write("Not yet applicable (no survey data until Phases 2-3):")
+            self.stdout.write("Not yet applicable (no response data until Phase 3):")
             for rule in DEFERRED:
                 self.stdout.write(f"  {rule}")
 
@@ -90,3 +91,17 @@ class Command(BaseCommand):
         if dry_run:
             return AuditEvent.objects.filter(occurred_at__lt=cutoff).count()
         return AuditEvent.objects.purge_before(cutoff)
+
+    def _drafts(self, cutoff, dry_run) -> int:
+        """Drafts untouched for the D-013 period. Never published, so nothing else refers
+        to them; their cover files are deleted after the transaction commits."""
+        from apps.surveys.covers import delete_cover
+        from apps.surveys.models import Survey, SurveyStatus
+
+        stale = Survey.objects.filter(status=SurveyStatus.DRAFT, updated_at__lt=cutoff)
+        count = stale.count()
+        if not dry_run and count:
+            names = [n for n in stale.values_list("cover_image", flat=True) if n]
+            stale.delete()
+            transaction.on_commit(lambda: [delete_cover(n) for n in names])
+        return count

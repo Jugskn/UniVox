@@ -119,6 +119,7 @@ def test_cleanup_removes_only_stale_rows_and_is_idempotent(stale_data):
         "unverified-accounts": 1,
         "expired-otps": 1,
         "audit-events": 1,
+        "inactive-drafts": 0,  # Phase 2 task; covered in test_survey_admin.py
     }
 
     state = (

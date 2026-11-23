@@ -112,3 +112,23 @@ def client_for():
         return client
 
     return _client
+
+
+@pytest.fixture(autouse=True)
+def _isolated_media(settings, tmp_path):
+    """Cover images go to a per-test directory, never to the developer's media folder."""
+    storages = {**settings.STORAGES}
+    storages["covers"] = {
+        **storages["covers"],
+        "OPTIONS": {**storages["covers"]["OPTIONS"], "location": str(tmp_path / "covers")},
+    }
+    settings.STORAGES = storages
+    return tmp_path / "covers"
+
+
+@pytest.fixture
+def survey_env(make_user, client_for, other_college):
+    """An administrator, an accredited organization with one creator, and clients."""
+    from tests.survey_support import SurveyEnv
+
+    return SurveyEnv.build(make_user, client_for)

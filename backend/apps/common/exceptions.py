@@ -28,6 +28,11 @@ class BusinessRuleError(exceptions.APIException):
     default_detail = "The request violates a business rule."
     default_code = "business_rule_violation"
 
+    def __init__(self, detail=None, code=None, *, error_details=None):
+        super().__init__(detail, code)
+        # Structured context rendered as error.details (e.g. a list of readiness issues).
+        self.error_details = error_details
+
 
 _DEFAULT_CODES = {
     400: "bad_request",
@@ -75,7 +80,7 @@ def api_exception_handler(exc, context):
         code = getattr(detail, "code", None) or _DEFAULT_CODES.get(response.status_code, "error")
         if code in {"error", "invalid"}:
             code = _DEFAULT_CODES.get(response.status_code, code)
-        message, details = str(detail), None
+        message, details = str(detail), getattr(exc, "error_details", None)
         if isinstance(exc, exceptions.Throttled) and exc.wait is not None:
             details = {"retry_after_seconds": int(exc.wait)}
     response.data = error_body(code, message, details)

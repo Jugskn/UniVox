@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",
     "corsheaders",
     "rest_framework",
     "django_filters",
@@ -57,6 +58,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.organizations",
     "apps.privacy",
+    "apps.surveys",
 ]
 
 MIDDLEWARE = [
@@ -119,6 +121,27 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# --- Media (D-023). Never served as a static directory: covers go through an
+# access-checked API view. Development mounts docker-data/media at /app/var/media. ---
+MEDIA_ROOT = Path(env("UNIVOX_MEDIA_ROOT", str(BASE_DIR / "var" / "media")))
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    # The cover-image adapter. A cloud object store replaces this entry (backend + options)
+    # without code changes; see docs/API.md "Cover images".
+    "covers": {
+        "BACKEND": env(
+            "UNIVOX_COVER_STORAGE_BACKEND", "django.core.files.storage.FileSystemStorage"
+        ),
+        "OPTIONS": {
+            "location": str(MEDIA_ROOT / "covers"),
+            "base_url": None,
+            "file_permissions_mode": 0o640,
+            "directory_permissions_mode": 0o750,
+        },
+    },
+}
 
 # --- Cache (throttling). Local memory is per process (see README, Known limitations). ---
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
@@ -190,9 +213,10 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "UniVox API",
     "DESCRIPTION": (
         "UniVox: A Web-Based Campus Survey and Polling Platform. Phase 1 covers health, "
-        "authentication, membership records, roles, audit, organizations and privacy."
+        "authentication, membership records, roles, audit, organizations and privacy. "
+        "Phase 2 adds survey authoring, publication, lifecycle, discovery and eligibility."
     ),
-    "VERSION": "1.0.0-phase1",
+    "VERSION": "1.0.0-phase2",
     "SERVE_INCLUDE_SCHEMA": False,
     "SCHEMA_PATH_PREFIX": r"/api/v1",
     "COMPONENT_SPLIT_REQUEST": True,
@@ -202,6 +226,16 @@ SPECTACULAR_SETTINGS = {
         "AccreditationRequestStatusEnum": "apps.organizations.models.AccreditationRequestStatus",
         "OrganizationStatusEnum": "apps.organizations.models.OrganizationStatus",
         "RepresentativeRoleEnum": "apps.organizations.models.RepresentativeRole",
+        "SurveyStatusEnum": "apps.surveys.models.SurveyStatus",
+        "SurveyLanguageEnum": "apps.surveys.models.SurveyLanguage",
+        "DiscoverabilityEnum": "apps.surveys.models.Discoverability",
+        "ResultsTimingEnum": "apps.surveys.models.ResultsTiming",
+        "ResultsAudienceEnum": "apps.surveys.models.ResultsAudience",
+        "TextResponseVisibilityEnum": "apps.surveys.models.TextResponseVisibility",
+        "QuestionTypeEnum": "apps.surveys.models.QuestionType",
+        "RemovalCategoryEnum": "apps.surveys.models.RemovalCategory",
+        "CloseKindEnum": "apps.surveys.models.CloseKind",
+        "EligibilityStatusEnum": "apps.surveys.eligibility.EligibilityStatus",
     },
 }
 
@@ -228,6 +262,20 @@ UNIVOX_RETENTION = {
     "REPORTER_IDENTITY_DAYS_AFTER_RESOLUTION": 90,
     "INACTIVE_DRAFTS_DAYS": 365,
     "CLOSED_SURVEY_ARCHIVE_YEARS": 4,
+}
+# Survey authoring limits and cover-image rules (Phase 2 defaults, docs/DECISIONS.md).
+UNIVOX_SURVEY = {
+    "MAX_QUESTIONS": env_int("UNIVOX_SURVEY_MAX_QUESTIONS", 50),
+    "MIN_OPTIONS": 2,
+    "MAX_OPTIONS": env_int("UNIVOX_SURVEY_MAX_OPTIONS", 20),
+}
+UNIVOX_COVER = {
+    # Must stay below UNIVOX_MAX_REQUEST_BYTES (multipart overhead included).
+    "MAX_BYTES": env_int("UNIVOX_COVER_MAX_BYTES", 1536 * 1024),
+    "MIN_WIDTH": 320,
+    "MIN_HEIGHT": 180,
+    "MAX_WIDTH": 4096,
+    "MAX_HEIGHT": 4096,
 }
 UNIVOX_CSV_IMPORT = {
     "MAX_BYTES": env_int("UNIVOX_CSV_IMPORT_MAX_BYTES", 1024 * 1024),

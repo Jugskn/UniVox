@@ -42,6 +42,20 @@ class Actions:
     REPRESENTATIVE_ASSIGNED = "representative.assigned"
     REPRESENTATIVE_ENDED = "representative.ended"
     RETENTION_CLEANUP = "retention.cleanup_run"
+    SURVEY_CREATED = "survey.created"
+    SURVEY_UPDATED = "survey.updated"
+    SURVEY_DELETED = "survey.draft_deleted"
+    SURVEY_COVER_SET = "survey.cover_set"
+    SURVEY_COVER_REMOVED = "survey.cover_removed"
+    SURVEY_QUESTION_CREATED = "survey.question_created"
+    SURVEY_QUESTION_UPDATED = "survey.question_updated"
+    SURVEY_QUESTION_DELETED = "survey.question_deleted"
+    SURVEY_QUESTIONS_REORDERED = "survey.questions_reordered"
+    SURVEY_PUBLISHED = "survey.published"
+    SURVEY_UNSCHEDULED = "survey.unscheduled"
+    SURVEY_ACTIVATED = "survey.activated"
+    SURVEY_CLOSED = "survey.closed"
+    SURVEY_REMOVED = "survey.removed"
 
 
 def email_fingerprint(email: str) -> str:

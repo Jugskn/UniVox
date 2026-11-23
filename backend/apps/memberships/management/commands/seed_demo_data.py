@@ -5,6 +5,7 @@ person's data is involved. The command is idempotent: running it again updates t
 records instead of duplicating them. It refuses to run with production settings.
 """
 
+import os
 import random
 
 from django.conf import settings
@@ -81,7 +82,9 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, students, faculty, seed, with_accounts, password, **options):
-        if settings.SETTINGS_MODULE.endswith(".prod"):
+        # Overridden settings (tests) report SETTINGS_MODULE as None; fall back to the env.
+        module = settings.SETTINGS_MODULE or os.environ.get("DJANGO_SETTINGS_MODULE", "")
+        if module.endswith(".prod"):
             raise CommandError("Refusing to seed demo data with production settings.")
         if with_accounts and not password:
             raise CommandError("--with-accounts needs --password.")
@@ -152,8 +155,12 @@ class Command(BaseCommand):
         if apps.is_installed("apps.organizations"):
             from apps.organizations.demo import seed_demo_organization
 
-            seed_demo_organization(
-                admin=User.objects.get(email=DEMO_ACCOUNTS["admin"]),
-                creator=User.objects.get(email=DEMO_ACCOUNTS["creator"]),
-            )
+            admin = User.objects.get(email=DEMO_ACCOUNTS["admin"])
+            creator = User.objects.get(email=DEMO_ACCOUNTS["creator"])
+            organization = seed_demo_organization(admin=admin, creator=creator)
+            if apps.is_installed("apps.surveys"):
+                from apps.surveys.demo import seed_demo_surveys
+
+                added = seed_demo_surveys(organization=organization, creator=creator, admin=admin)
+                self.stdout.write(f"Demo surveys created: {added} (existing ones kept).")
         self.stdout.write(f"Demo accounts ready: {', '.join(DEMO_ACCOUNTS.values())}")
