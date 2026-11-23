@@ -47,3 +47,6 @@ Desktop.ini
 
 # --- Claude Code local settings ---
 .claude/settings.local.json
+
+# --- Backend local runtime data (mail, media) ---
+backend/var/

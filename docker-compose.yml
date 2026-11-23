@@ -58,7 +58,7 @@ services:
       - ./backend:/app
       - ./docker-data/mail:/app/var/mail
       # Survey cover images (D-023): persistent across restarts, never served statically.
-      - ./docker-data/media:/app/var/media
+      - ${UNIVOX_MEDIA_DIR:-./docker-data/media}:/app/var/media
     ports:
       - "127.0.0.1:${UNIVOX_API_HOST_PORT:-8000}:8000"
     depends_on:
@@ -86,7 +86,7 @@ services:
     environment: *api-env
     volumes:
       - ./backend:/app
-      - ./docker-data/media:/app/var/media
+      - ${UNIVOX_MEDIA_DIR:-./docker-data/media}:/app/var/media
     command: ["python", "manage.py", "run_survey_lifecycle", "--loop", "60"]
     depends_on:
       db:
