@@ -1,0 +1,49 @@
+# --- Secrets and local environment (never commit) ---
+.env
+.env.*
+!.env.example
+!**/.env.example
+*.pem
+*.key
+secrets/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# --- Django ---
+backend/staticfiles/
+backend/media/
+*.sqlite3
+local_settings.py
+
+# --- Node / frontend (Phase 5) ---
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# --- Docker / local data ---
+docker-data/
+*.log
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# --- Claude Code local settings ---
+.claude/settings.local.json
