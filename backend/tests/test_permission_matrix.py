@@ -104,6 +104,13 @@ ENDPOINTS = [
     ),
     ep("auth-me", "get", "/api/v1/auth/me", VERIFIED),
     ep("auth-me", "patch", "/api/v1/auth/me", VERIFIED, {"display_name": "N"}),
+    ep(
+        "auth-withdraw",
+        "post",
+        "/api/v1/auth/withdraw",
+        VERIFIED,
+        {"password": "wrong", "confirm": "WITHDRAW"},
+    ),
     # admin: colleges
     ep("admin-college-list", "get", "/api/v1/admin/colleges/", ADMIN),
     ep(

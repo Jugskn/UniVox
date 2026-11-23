@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     "apps.memberships",
     "apps.accounts",
     "apps.organizations",
+    "apps.privacy",
 ]
 
 MIDDLEWARE = [
