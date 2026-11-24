@@ -24,6 +24,7 @@ TASKS = (
     "inactive-drafts",
     "raw-text-responses",
     "participation-records",
+    "results-entitlements",
     "maintenance-runs",
 )
 # D-013 rules that cannot run yet, listed by a full run.
@@ -111,6 +112,8 @@ def run_retention(*, tasks=TASKS, dry_run: bool, now: datetime, source: str = "c
         summary["raw-text-responses"] = responses.raw_text(now, dry_run=dry_run)
     if "participation-records" in tasks:
         summary["participation-records"] = responses.participation_records(now, dry_run=dry_run)
+    if "results-entitlements" in tasks:
+        summary["results-entitlements"] = responses.results_entitlements(now, dry_run=dry_run)
     if "maintenance-runs" in tasks:
         summary["maintenance-runs"] = _maintenance_runs(now - policy.audit_events, dry_run)
     if not dry_run and any(summary.values()):

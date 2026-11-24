@@ -73,7 +73,15 @@ def test_anonymous_can_subscribe_to_a_public_survey(results_env):
         hello = await receive(comm)
         assert hello["type"] == "subscribed" and hello["survey"] == str(survey.pk)
         assert hello["results_available"] is True and hello["status"] == "ACTIVE"
-        assert set(hello) == {"type", "survey", "status", "results_available", "version"}
+        assert set(hello) == {
+            "type",
+            "survey",
+            "status",
+            "results_available",
+            "version",
+            "suppressed",
+        }
+        assert hello["suppressed"] is True  # no respondents yet
         await comm.send_to(text_data=json.dumps({"type": "ping"}))
         assert (await receive(comm))["type"] == "pong"
         await comm.disconnect()
@@ -171,6 +179,7 @@ def test_results_change_is_pushed_without_data(results_env):
             "type": "results.changed",
             "survey": str(survey.pk),
             "version": event["version"],
+            "suppressed": False,
         }
         assert event["version"] != hello["version"]
         # No change in the released document: no second notification.
@@ -575,3 +584,26 @@ def test_readiness_answers_at_once_while_the_breaker_is_open(api_client, setting
     with mock.patch("django.core.cache.cache.set") as cache_set:
         assert api_client.get("/api/v1/health/ready").json()["redis"] == "down"
     cache_set.assert_not_called()
+
+
+def test_five_to_four_sends_a_suppressed_invalidation_without_counts(results_env):
+    survey = results_env.survey
+    people = results_env.crowd(5)
+    notify.results_may_have_changed(survey.pk)  # the version subscribers already know
+    viewer = headers(results_env.make_user())
+
+    async def scenario():
+        comm = communicator(survey.pk, viewer)
+        await comm.connect()
+        hello = await receive(comm)
+        assert hello["suppressed"] is False
+        await database_sync_to_async(response_services.withdraw)(
+            user=people[0], survey_id=survey.pk
+        )
+        event = await receive(comm)
+        assert event["type"] == "results.changed" and event["suppressed"] is True
+        assert set(event) == {"type", "survey", "version", "suppressed"}
+        assert not any(isinstance(v, int) and not isinstance(v, bool) for v in event.values())
+        await comm.disconnect()
+
+    run(scenario)

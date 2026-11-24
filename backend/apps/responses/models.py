@@ -278,6 +278,35 @@ class TextModerationItem(models.Model):
         return f"moderation {self.pk} ({self.status})"
 
 
+class ResultsEntitlement(models.Model):
+    """D-036: proof that an account took part, kept only to show AFTER_PARTICIPATION results
+    after the participation records are deleted (30 days after closure).
+
+    It holds a keyed value derived from the respondent key just before that key is erased,
+    so it identifies nobody by itself and points to no submission or answer. Only the
+    account's own salt and the server secret can recompute it (to answer "may I see these
+    results?"). Account withdrawal deletes it. Rows are written only while
+    ``UNIVOX_RESULTS["ENTITLEMENT_RETENTION_DAYS"]`` is above zero, which awaits the
+    owner's approval of a retention period; the default is 0 (disabled).
+    """
+
+    survey = models.ForeignKey(Survey, on_delete=models.PROTECT, related_name="+")
+    entitlement = models.CharField(max_length=64)
+    created_on = models.DateField(default=_today)
+    expires_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["survey", "entitlement"], name="results_entitlement_unique"
+            )
+        ]
+        indexes = [models.Index(fields=["expires_at"])]
+
+    def __str__(self):
+        return f"results entitlement for {self.survey_id}"
+
+
 class SurveyDataRetention(models.Model):
     """Which D-013/D-026 retention steps already ran for a survey (idempotency, oversight)."""
 

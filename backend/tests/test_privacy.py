@@ -123,6 +123,7 @@ def test_cleanup_removes_only_stale_rows_and_is_idempotent(stale_data):
         # Phase 3 tasks; covered in test_retention_phase3.py
         "raw-text-responses": 0,
         "participation-records": 0,
+        "results-entitlements": 0,  # D-036
         "maintenance-runs": 0,
     }
 

@@ -13,7 +13,11 @@ before anything is deleted.
 - ``participation-records`` (30 days after the end, D-013): participation guards,
   withdrawn submission shells and revision metadata are deleted, and every remaining
   submission is severed from its respondent key. What remains is anonymous: counted
-  answers without any link to a person, kept with the closed-survey archive.
+  answers without any link to a person, kept with the closed-survey archive. Just before
+  severing, ``AFTER_PARTICIPATION`` surveys get one results entitlement per counted
+  respondent, if entitlements are enabled (D-036; disabled until a retention period is
+  approved).
+- ``results-entitlements``: expired entitlements, and all of a removed survey, are deleted.
 
 Not deleted here, on purpose: the counted anonymous answers and snapshots (closed-survey
 archive, 4 years; deleting the archive awaits an approved procedure, so it is only
@@ -28,12 +32,13 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
 
-from apps.surveys.models import Survey, SurveyStatus
+from apps.surveys.models import ResultsTiming, Survey, SurveyStatus
 from apps.surveys.services import apply_due_transitions
 
 from .models import (
     ModerationStatus,
     ParticipationGuard,
+    ResultsEntitlement,
     Submission,
     SubmissionRevision,
     SubmissionStatus,
@@ -114,11 +119,59 @@ def participation_records(now: datetime, *, dry_run: bool) -> int:
             affected += Submission.objects.filter(
                 survey=survey, status=SubmissionStatus.WITHDRAWN
             ).delete()[0]
+            _write_entitlements(survey, now)
             affected += Submission.objects.filter(
                 survey=survey, respondent_key__isnull=False
             ).update(respondent_key=None, severed_at=now, idempotency_key_hash="")
             _mark(survey, "participation_records_deleted_at", now)
     return affected
+
+
+def entitlement_days() -> int:
+    return max(0, int(settings.UNIVOX_RESULTS.get("ENTITLEMENT_RETENTION_DAYS", 0)))
+
+
+def _window_end(survey):
+    return survey.closed_at or survey.removed_at or survey.ends_at
+
+
+def _write_entitlements(survey, now) -> int:
+    """D-036. The caller holds the survey lock and severs the keys right after."""
+    from . import keys
+
+    days = entitlement_days()
+    if (
+        not days
+        or survey.results_timing != ResultsTiming.AFTER_PARTICIPATION
+        or survey.status == SurveyStatus.REMOVED
+    ):
+        return 0
+    end = _window_end(survey) or now
+    expires = end + timedelta(days=days)
+    archive_end = survey.archive_until
+    if archive_end is not None:
+        expires = min(expires, archive_end)  # never beyond the closed-survey archive
+    if expires <= now:
+        return 0
+    rows = [
+        ResultsEntitlement(
+            survey=survey, entitlement=keys.entitlement_for_key(rk), expires_at=expires
+        )
+        for rk in Submission.objects.filter(
+            survey=survey, status=SubmissionStatus.SUBMITTED, respondent_key__isnull=False
+        ).values_list("respondent_key", flat=True)
+    ]
+    ResultsEntitlement.objects.bulk_create(rows, ignore_conflicts=True)
+    return len(rows)
+
+
+def results_entitlements(now: datetime, *, dry_run: bool) -> int:
+    stale = ResultsEntitlement.objects.filter(
+        Q(expires_at__lte=now) | Q(survey__status=SurveyStatus.REMOVED)
+    )
+    if dry_run:
+        return stale.count()
+    return stale.delete()[0]
 
 
 def archive_expired(now: datetime) -> int:

@@ -13,10 +13,13 @@ Text answers have their own rules (``text_release``):
 - public text: only for surveys with ``PUBLIC_AFTER_MODERATION``, only moderator-approved
   de-identified copies, only to viewers who may see the results, and only once the
   survey and the question pass the threshold;
-- private raw text: only to active creators of the organization, only for ``PRIVATE``
-  surveys, only past the threshold, shuffled, without ids or times (CLAUDE.md: creators
-  choose private text). Administrators never read private raw text (D-033); they read
-  raw text only in the moderation queue of surveys that asked for public text.
+- private text (D-038): only to currently assigned creators of the organization, only for
+  ``PRIVATE`` surveys, only when the question has at least five counted answers and at
+  least five texts are still held, shuffled, without ids, times or links between
+  questions, and with direct identifiers and likely names replaced by placeholders.
+  Administrators never read private text (D-033); they read raw text only in the
+  moderation queue of surveys that asked for public text. Private text is not anonymous:
+  authors may describe themselves in ways no screener catches.
 """
 
 from __future__ import annotations
@@ -113,6 +116,10 @@ def private_text(user, survey, question) -> tuple[ResultsDecision, list | None]:
         answer__submission__survey=survey,
         answer__submission__status=SubmissionStatus.SUBMITTED,
     ).order_by("answer_id")  # random UUIDs: an order unrelated to time or identity
+    # After closure the snapshot may count answers whose text was since withdrawn: the
+    # texts actually released must pass the threshold too.
+    if texts.count() < min_respondents():
+        return ResultsDecision(False, "suppressed"), None
     return view.decision, texts
 
 

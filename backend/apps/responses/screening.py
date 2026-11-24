@@ -104,3 +104,40 @@ def has_high_risk(text: str) -> bool:
 
 def needs_acknowledgement(text: str) -> bool:
     return any(f.severity in (MEDIUM, LOW) for f in screen(text))
+
+
+_NEXT_WORD = re.compile(r"\s+(si\s+|kay\s+)?[\w'.-]+", re.UNICODE)
+REDACTION_LABELS = {
+    "EMAIL": "email",
+    "URL": "link",
+    "PHONE": "phone number",
+    "ID_NUMBER": "ID number",
+    "LONG_NUMBER": "number",
+    "SOCIAL_HANDLE": "handle",
+    "SELF_IDENTIFICATION": "self-identification",
+    "NAMED_PERSON": "name",
+}
+
+
+def redact(text: str) -> tuple[str, list[str]]:
+    """Replace direct identifiers and likely names (HIGH and MEDIUM findings) with a
+    placeholder such as ``[removed: email]``. Contextual details (LOW) stay, because
+    removing them would remove the meaning. Returns the text and the redacted codes.
+    This reduces, but cannot remove, the chance that text identifies its author."""
+    spans = [f for f in screen(text) if f.severity in (HIGH, MEDIUM)]
+    if not spans:
+        return text, []
+    out, cursor, codes = [], 0, set()
+    for finding in sorted(spans, key=lambda f: (f.start, -f.end)):
+        if finding.start < cursor:  # overlaps an earlier, wider match
+            continue
+        end = finding.end
+        if finding.code == "SELF_IDENTIFICATION":  # "my name is" + the name that follows
+            following = _NEXT_WORD.match(text, end)
+            end = following.end() if following else end
+        out.append(text[cursor : finding.start])
+        out.append(f"[removed: {REDACTION_LABELS[finding.code]}]")
+        cursor = end
+        codes.add(finding.code)
+    out.append(text[cursor:])
+    return "".join(out), sorted(codes)

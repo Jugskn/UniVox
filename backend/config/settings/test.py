@@ -18,4 +18,8 @@ REST_FRAMEWORK = {
 # simulated in tests/test_realtime.py.
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
-UNIVOX_RESULTS = {"MIN_RESPONDENTS": 5, "NOTIFY_COALESCE_SECONDS": 0.0}
+UNIVOX_RESULTS = {
+    "MIN_RESPONDENTS": 5,
+    "NOTIFY_COALESCE_SECONDS": 0.0,
+    "ENTITLEMENT_RETENTION_DAYS": 0,  # the production default (disabled, D-036)
+}

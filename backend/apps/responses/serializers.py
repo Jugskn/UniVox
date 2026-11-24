@@ -57,10 +57,20 @@ class OwnSubmissionSerializer(serializers.Serializer):
     answers = serializers.ListField(child=serializers.DictField())
 
 
+WITHDRAW_WARNING = (
+    "Type WITHDRAW to confirm. Withdrawal is permanent: you cannot answer this survey again. "
+    "While the survey is open your answers stop counting; after it closed, results already "
+    "released stay as they were."
+)
+
+
 class WithdrawInputSerializer(serializers.Serializer):
-    confirm = serializers.ChoiceField(
-        choices=["WITHDRAW"], help_text='Send "WITHDRAW" to confirm. Withdrawal is final.'
-    )
+    confirm = serializers.CharField(help_text=WITHDRAW_WARNING, trim_whitespace=False)
+
+    def validate_confirm(self, value):
+        if value != "WITHDRAW":  # exact and case-sensitive, like account withdrawal
+            raise serializers.ValidationError(WITHDRAW_WARNING)
+        return value
 
 
 class WithdrawResultSerializer(serializers.Serializer):

@@ -37,6 +37,7 @@ from .models import (
     ModerationStatus,
     ParticipationGuard,
     ParticipationStatus,
+    ResultsEntitlement,
     SnapshotReason,
     Submission,
     SubmissionRevision,
@@ -103,7 +104,7 @@ class Outcome:
 
 def _guards_exist(survey, user) -> bool:
     return ParticipationGuard.objects.filter(
-        survey=survey, guard__in=keys.survey_guards(survey.pk, user.email)
+        survey=survey, guard__in=keys.member_guards(survey.pk, user)
     ).exists()
 
 
@@ -117,19 +118,33 @@ def own_submission(survey, user, *, lock: bool = False) -> Submission | None:
     return qs.first()
 
 
+def _entitled(survey, user) -> bool:
+    """D-036: an unexpired results entitlement of this account (after record deletion)."""
+    candidates = keys.entitlements(survey.pk, user)
+    return (
+        bool(candidates)
+        and ResultsEntitlement.objects.filter(
+            survey=survey, entitlement__in=candidates, expires_at__gt=timezone.now()
+        ).exists()
+    )
+
+
 def has_participated(user, survey) -> bool:
-    """For AFTER_PARTICIPATION results (D-031): a counted, still-linked submission."""
+    """For AFTER_PARTICIPATION results (D-031): a counted, still-linked submission, or,
+    once the participation records were deleted, a results entitlement (D-036)."""
     if not (user and user.is_authenticated):
         return False
     submission = own_submission(survey, user)
-    return submission is not None and submission.status == SubmissionStatus.SUBMITTED
+    if submission is not None:
+        return submission.status == SubmissionStatus.SUBMITTED
+    return _entitled(survey, user)
 
 
 def participation_state(user, survey) -> str:
     submission = own_submission(survey, user)
     if submission is not None:
         return submission.status
-    if _guards_exist(survey, user):
+    if _guards_exist(survey, user) or _entitled(survey, user):
         return ParticipationStatus.RECORDED
     return ParticipationStatus.NOT_PARTICIPATED
 
@@ -143,7 +158,7 @@ def participation_states(user, surveys) -> dict:
     for survey in surveys:
         for value in keys.respondent_keys(survey.pk, user):
             by_key[value] = survey.pk
-        for value in keys.survey_guards(survey.pk, user.email):
+        for value in keys.member_guards(survey.pk, user):
             by_guard[value] = survey.pk
     states = {s.pk: ParticipationStatus.NOT_PARTICIPATED for s in surveys}
     for guard_value, survey_id in ParticipationGuard.objects.filter(
@@ -279,7 +294,7 @@ def submit(*, user, survey_id, payload, idempotency_key: str = "", http_request=
         with transaction.atomic():
             survey = _locked_survey(survey.pk)
             _check_can_answer(user, survey)
-            guards = keys.survey_guards(survey.pk, user.email)
+            guards = keys.member_guards(survey.pk, user)
             if ParticipationGuard.objects.filter(survey=survey, guard__in=guards).exists():
                 previous = own_submission(survey, user)
                 if (
@@ -292,7 +307,10 @@ def submit(*, user, survey_id, payload, idempotency_key: str = "", http_request=
                 raise AlreadySubmitted()
             try:
                 with transaction.atomic():
-                    ParticipationGuard.objects.create(survey=survey, guard=guards[0])
+                    ParticipationGuard.objects.bulk_create(
+                        ParticipationGuard(survey=survey, guard=g)
+                        for g in keys.guards_to_store(survey.pk, user)
+                    )
                     submission = Submission.objects.create(
                         survey=survey,
                         respondent_key=keys.respondent_keys(survey.pk, user)[0],
@@ -389,9 +407,21 @@ def handle_account_withdrawn(user) -> dict:
     Public text from the member's responses is withdrawn everywhere. Finally the
     respondent salt is erased, so no respondent key can be derived again. Guards stay.
     """
-    summary = {"withdrawn": 0, "severed": 0}
+    summary = {"withdrawn": 0, "severed": 0, "entitlements": 0}
     if not user.respondent_salt:
         return summary
+    # D-036: results entitlements end with the account.
+    entitlement_values = [
+        value
+        for survey_id in set(
+            ResultsEntitlement.objects.values_list("survey_id", flat=True).distinct()
+        )
+        for value in keys.entitlements(survey_id, user)
+    ]
+    if entitlement_values:
+        summary["entitlements"] = ResultsEntitlement.objects.filter(
+            entitlement__in=entitlement_values
+        ).delete()[0]
     survey_ids = Submission.objects.filter(respondent_key__isnull=False).values_list(
         "survey_id", flat=True
     )

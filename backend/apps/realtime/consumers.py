@@ -8,8 +8,10 @@ Protocol (JSON text frames, server to client):
   after the handshake, and again in reply to ``{"type": "sync"}``. Clients compare
   ``version`` with the one they last fetched and refetch over REST if it differs, which is
   how they resynchronize after a reconnect.
-- ``{"type": "results.changed", "survey", "version"}`` when the released (suppressed)
-  results changed. Sent only to viewers who may see results at that moment.
+- ``{"type": "results.changed", "survey", "version", "suppressed"}`` when the released
+  results changed. Sent only to viewers who may see results at that moment. When
+  ``suppressed`` is true (fewer than five respondents, e.g. after a withdrawal), clients
+  must discard any figures they show; the message never says how many responded.
 - ``{"type": "survey.changed", "survey", "status", "results_available", "version"}`` after
   a lifecycle change. Sent immediately, never coalesced away.
 - ``{"type": "pong"}`` in reply to ``{"type": "ping"}``.
@@ -96,6 +98,8 @@ def _state(user_id, session_key, survey_id) -> dict | None:
         "status": survey.effective_status(),
         "results_available": view.decision.visible,
         "version": current_version(survey) if view.decision.visible else None,
+        # True below the threshold: clients must clear figures they display. No count.
+        "suppressed": view.document["suppressed"] if view.decision.visible else None,
     }
 
 
@@ -159,7 +163,12 @@ class SurveyResultsConsumer(AsyncWebsocketConsumer):
         state = await self._authorized_state()
         if state is not None and state["results_available"]:
             await self._deliver(
-                {"type": "results.changed", "survey": self.survey_id, "version": state["version"]}
+                {
+                    "type": "results.changed",
+                    "survey": self.survey_id,
+                    "version": state["version"],
+                    "suppressed": state["suppressed"],
+                }
             )
 
     async def survey_changed(self, event):
@@ -192,6 +201,7 @@ class SurveyResultsConsumer(AsyncWebsocketConsumer):
             "status": state["status"],
             "results_available": state["results_available"],
             "version": state["version"],
+            "suppressed": state["suppressed"],
         }
 
     async def _send(self, message: dict):

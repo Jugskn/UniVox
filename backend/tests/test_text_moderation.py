@@ -257,7 +257,7 @@ def test_creators_read_private_text_past_threshold_only(results_env):
     results_env.crowd(1, short="fifth")
     body = client(results_env.creator).get(url).json()
     assert body["count"] == 5
-    assert set(body["results"][0]) == {"text"}  # no ids, no times
+    assert set(body["results"][0]) == {"text", "redacted"}  # no ids, no times
     assert client(results_env.admin).get(url).status_code == 403  # D-033: not administrators
     assert client(results_env.make_user()).get(url).status_code == 403
 

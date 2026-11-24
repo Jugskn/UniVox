@@ -90,14 +90,24 @@ class _WriteThrottled:
         return [ResponsesUserThrottle(), ResponsesIPThrottle()]
 
 
+def _no_store(response):
+    """Results change (and can become withheld) at any moment, and depend on who asks:
+    never let a browser or proxy keep a copy."""
+    response["Cache-Control"] = "no-store, private"
+    response["Vary"] = "Cookie"
+    return response
+
+
 def _results_not_available(decision) -> Response:
-    return Response(
-        error_body(
-            "results_not_available",
-            "Results are not available to you yet.",
-            {"reason": decision.reason},
-        ),
-        status=status.HTTP_403_FORBIDDEN,
+    return _no_store(
+        Response(
+            error_body(
+                "results_not_available",
+                "Results are not available to you yet.",
+                {"reason": decision.reason},
+            ),
+            status=status.HTTP_403_FORBIDDEN,
+        )
     )
 
 
@@ -274,16 +284,26 @@ class ResultsView(APIView):
         view = results_for(request.user, survey)
         if not view.decision.visible:
             return _results_not_available(view.decision)
-        return Response(view.document)
+        return _no_store(Response(view.document))
 
 
 class _TextList(GenericAPIView):
     serializer_class = TextExcerptSerializer
     filter_backends: list = []
 
-    def _page(self, rows, attribute):
+    def _page(self, rows, attribute, *, redact=False):
+        from .screening import redact as redact_text
+
         page = self.paginate_queryset(rows)
-        return self.get_paginated_response([{"text": getattr(r, attribute)} for r in page])
+        items = []
+        for row in page:
+            text = getattr(row, attribute)
+            if redact:
+                text, codes = redact_text(text)
+                items.append({"text": text, "redacted": codes})
+            else:
+                items.append({"text": text})
+        return _no_store(self.get_paginated_response(items))
 
 
 class PublicTextView(_TextList):
@@ -321,7 +341,7 @@ class CreatorResultsView(APIView):
         view = results_for(request.user, survey, oversight_only=True)
         if not view.decision.visible:
             return _results_not_available(view.decision)
-        return Response(view.document)
+        return _no_store(Response(view.document))
 
 
 class CreatorTextView(_TextList):
@@ -336,7 +356,7 @@ class CreatorTextView(_TextList):
         question = _text_question(survey, request)
         decision, rows = private_text(request.user, survey, question)
         if rows is not None:
-            return self._page(rows, "body")
+            return self._page(rows, "body", redact=True)
         if decision.reason == "text_is_moderated_public":
             decision, items = public_text(request.user, survey, question)
             if items is not None:
@@ -364,7 +384,7 @@ class AdminResultsView(APIView):
         view = results_for(request.user, survey, oversight_only=True)
         if not view.decision.visible:
             return _results_not_available(view.decision)
-        return Response(view.document)
+        return _no_store(Response(view.document))
 
 
 def participation_overview(survey) -> dict:
