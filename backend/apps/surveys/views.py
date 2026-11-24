@@ -15,11 +15,13 @@ from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from apps.accounts.throttles import UserScopedThrottle
+from apps.audit.service import Actions, record_event
 from apps.common.permissions import IsAdministrator
 from apps.memberships.eligibility import get_verified_attributes
 from apps.memberships.models import College
 
-from . import covers, services
+from . import covers, genes, services
 from .access import IsActiveCreator, can_view_cover, creator_organization_ids, discoverable_surveys
 from .eligibility import evaluate_participation
 from .models import METHODOLOGY_NOTE, PUBLISHED_STATUSES, Question, Survey, SurveyRemoval
@@ -27,6 +29,8 @@ from .serializers import (
     AdminSurveySerializer,
     CoverUploadSerializer,
     CreatorSurveySerializer,
+    GeneratedSurveySerializer,
+    GenerateSurveySerializer,
     PreviewSerializer,
     PublicSurveyDetailSerializer,
     PublicSurveySerializer,
@@ -62,6 +66,43 @@ class CreatorCollegeSerializer(serializers.ModelSerializer):
 
 
 @extend_schema(tags=CREATOR_TAGS, summary="Active colleges for survey eligibility rules")
+class GenerateSurveyView(generics.GenericAPIView):
+    """GENES: draft a survey with AI. Returns an unsaved draft; nothing is created."""
+
+    serializer_class = GenerateSurveySerializer
+    permission_classes = [IsActiveCreator]
+    throttle_classes = [UserScopedThrottle]
+    throttle_scope = "genes_user"
+
+    @extend_schema(
+        request=GenerateSurveySerializer,
+        responses=GeneratedSurveySerializer,
+        tags=CREATOR_TAGS,
+    )
+    def post(self, request):
+        body = self.get_serializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        draft = genes.generate_survey(
+            genes.GenerationRequest(
+                prompt=data["prompt"],
+                question_count=data["question_count"],
+                language=data["language"],
+                audience=data["audience"],
+            )
+        )
+        record_event(
+            Actions.SURVEY_GENERATED,
+            actor=request.user,
+            target=data["organization"],
+            request=request,
+            payload={"question_count": len(draft["questions"]), "model": genes._cfg()["MODEL"]},
+        )
+        response = Response(GeneratedSurveySerializer(draft).data)
+        response["Cache-Control"] = "no-store"
+        return response
+
+
 class CreatorCollegeListView(generics.ListAPIView):
     """Code and name of every active college, for the survey builder's eligibility picker.
 

@@ -5,6 +5,7 @@ from .views import (
     CreatorCollegeListView,
     CreatorQuestionViewSet,
     CreatorSurveyViewSet,
+    GenerateSurveyView,
     SurveyViewSet,
 )
 
@@ -19,6 +20,8 @@ question_detail = CreatorQuestionViewSet.as_view(
 reorder = CreatorQuestionViewSet.as_view({"post": "reorder"})
 
 urlpatterns = [
+    # Before the router: "generate" must not be read as a survey id.
+    path("creator/surveys/generate/", GenerateSurveyView.as_view(), name="creator-survey-generate"),
     *router.urls,
     path("creator/colleges/", CreatorCollegeListView.as_view(), name="creator-college-list"),
     path(

@@ -48,6 +48,7 @@ class Actions:
     SURVEY_COVER_SET = "survey.cover_set"
     SURVEY_COVER_REMOVED = "survey.cover_removed"
     SURVEY_QUESTION_CREATED = "survey.question_created"
+    SURVEY_GENERATED = "survey.genes_generated"  # counts only, never the prompt
     SURVEY_QUESTION_UPDATED = "survey.question_updated"
     SURVEY_QUESTION_DELETED = "survey.question_deleted"
     SURVEY_QUESTIONS_REORDERED = "survey.questions_reordered"

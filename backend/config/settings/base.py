@@ -254,6 +254,8 @@ REST_FRAMEWORK = {
         # Phase 3: submissions, revisions and withdrawals per account and per IP.
         "responses_user": env("UNIVOX_THROTTLE_RESPONSES_USER", "60/hour"),
         "responses_ip": env("UNIVOX_THROTTLE_RESPONSES_IP", "300/hour"),
+        # Phase 5: GENES generation calls per creator account (free-tier quota is small).
+        "genes_user": env("UNIVOX_THROTTLE_GENES_USER", "10/hour"),
     },
     "NUM_PROXIES": env_int("UNIVOX_NUM_PROXIES", 0) or None,
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
@@ -331,6 +333,17 @@ UNIVOX_SURVEY = {
     "MAX_QUESTIONS": env_int("UNIVOX_SURVEY_MAX_QUESTIONS", 50),
     "MIN_OPTIONS": 2,
     "MAX_OPTIONS": env_int("UNIVOX_SURVEY_MAX_OPTIONS", 20),
+}
+# Phase 5 GENES: Gemini free tier only. The key is read from the backend environment and is
+# never serialised, logged or returned (see apps/surveys/genes.py).
+UNIVOX_GENES = {
+    "API_KEY": env("GEMINI_API_KEY", ""),
+    "MODEL": env("GEMINI_MODEL", "gemini-2.5-flash-lite"),
+    "MAX_PROMPT_CHARS": env_int("UNIVOX_GENES_MAX_PROMPT_CHARS", 1500),
+    "MAX_QUESTIONS": env_int("UNIVOX_GENES_MAX_QUESTIONS", 25),
+    "MAX_OUTPUT_TOKENS": env_int("UNIVOX_GENES_MAX_OUTPUT_TOKENS", 6000),
+    "TIMEOUT_SECONDS": env_int("UNIVOX_GENES_TIMEOUT_SECONDS", 30),
+    "MAX_RETRIES": env_int("UNIVOX_GENES_MAX_RETRIES", 1),
 }
 UNIVOX_COVER = {
     # Must stay below UNIVOX_MAX_REQUEST_BYTES (multipart overhead included).

@@ -21,6 +21,7 @@ from .models import (
     QuestionType,
     RemovalCategory,
     Survey,
+    SurveyLanguage,
     SurveyRemoval,
     SurveyStatus,
 )
@@ -591,3 +592,68 @@ class RemoveSurveySerializer(serializers.Serializer):
         if not value:
             raise serializers.ValidationError("Document the reason for the removal.")
         return value
+
+
+# --- GENES (Phase 5) ------------------------------------------------------------------------
+
+
+class GenerateSurveySerializer(serializers.Serializer):
+    organization = serializers.PrimaryKeyRelatedField(queryset=Organization.objects.all())
+    prompt = serializers.CharField(trim_whitespace=True, help_text="What the survey is about.")
+    question_count = serializers.IntegerField(min_value=1)
+    language = serializers.ChoiceField(
+        choices=SurveyLanguage.choices, default=SurveyLanguage.ENGLISH
+    )
+    audience = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+        max_length=200,
+        help_text="Context for wording only; it never sets eligibility.",
+    )
+
+    def validate_organization(self, value):
+        if value.pk not in creator_organization_ids(self.context["request"].user):
+            raise serializers.ValidationError(
+                "You are not an active creator for this organization.", code="not_creator"
+            )
+        return value
+
+    def validate_prompt(self, value):
+        limit = settings.UNIVOX_GENES["MAX_PROMPT_CHARS"]
+        value = clean_text(value, multiline=True)
+        if len(value) < 10:
+            raise serializers.ValidationError("Describe the survey in at least 10 characters.")
+        if len(value) > limit:
+            raise serializers.ValidationError(f"Use at most {limit} characters.")
+        return value
+
+    def validate_audience(self, value):
+        return clean_text(value)
+
+    def validate_question_count(self, value):
+        from .genes import max_questions
+
+        if value > max_questions():
+            raise serializers.ValidationError(f"Generate at most {max_questions()} questions.")
+        return value
+
+
+class GeneratedQuestionSerializer(serializers.Serializer):
+    prompt = serializers.CharField()
+    help_text = serializers.CharField(allow_blank=True)
+    question_type = serializers.ChoiceField(choices=QuestionType.choices)
+    is_required = serializers.BooleanField()
+    options = serializers.ListField(child=serializers.CharField())
+    min_selections = serializers.IntegerField(allow_null=True)
+    max_selections = serializers.IntegerField(allow_null=True)
+    text_max_length = serializers.IntegerField(allow_null=True)
+
+
+class GeneratedSurveySerializer(serializers.Serializer):
+    """An unsaved AI draft. Review it, then create it through the ordinary creator endpoints."""
+
+    title = serializers.CharField()
+    description = serializers.CharField(allow_blank=True)
+    language = serializers.ChoiceField(choices=SurveyLanguage.choices)
+    questions = GeneratedQuestionSerializer(many=True)

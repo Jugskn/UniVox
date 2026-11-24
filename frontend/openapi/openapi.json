@@ -3300,6 +3300,35 @@
                 }
             }
         },
+        "/api/v1/creator/colleges/": {
+            "get": {
+                "operationId": "creator_colleges_list",
+                "description": "Code and name of every active college, for the survey builder's eligibility picker.\n\nCreators set ``eligible_colleges`` by code, but the college list was only exposed under\n``/admin/``. Read-only reference data: no membership records and no counts. Active\ncreators only (administrators use ``/admin/colleges/``). Not paginated.",
+                "tags": [
+                    "creator"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/CreatorCollege"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1/creator/surveys/": {
             "get": {
                 "operationId": "creator_surveys_list",
@@ -4184,6 +4213,48 @@
                                     "items": {
                                         "$ref": "#/components/schemas/Question"
                                     }
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/creator/surveys/generate/": {
+            "post": {
+                "operationId": "creator_surveys_generate_create",
+                "description": "GENES: draft a survey with AI. Returns an unsaved draft; nothing is created.",
+                "summary": "Active colleges for survey eligibility rules",
+                "tags": [
+                    "creator: surveys"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GenerateSurveyRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GenerateSurveyRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GeneratedSurvey"
                                 }
                             }
                         },
@@ -5997,6 +6068,23 @@
                     "image"
                 ]
             },
+            "CreatorCollege": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "maxLength": 16
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 150
+                    }
+                },
+                "required": [
+                    "code",
+                    "name"
+                ]
+            },
             "CreatorOrganization": {
                 "type": "object",
                 "properties": {
@@ -6394,6 +6482,115 @@
                 },
                 "required": [
                     "email"
+                ]
+            },
+            "GenerateSurveyRequest": {
+                "type": "object",
+                "properties": {
+                    "organization": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "prompt": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "What the survey is about."
+                    },
+                    "question_count": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "language": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/SurveyLanguageEnum"
+                            }
+                        ],
+                        "default": "en"
+                    },
+                    "audience": {
+                        "type": "string",
+                        "default": "",
+                        "description": "Context for wording only; it never sets eligibility.",
+                        "maxLength": 200
+                    }
+                },
+                "required": [
+                    "organization",
+                    "prompt",
+                    "question_count"
+                ]
+            },
+            "GeneratedQuestion": {
+                "type": "object",
+                "properties": {
+                    "prompt": {
+                        "type": "string"
+                    },
+                    "help_text": {
+                        "type": "string"
+                    },
+                    "question_type": {
+                        "$ref": "#/components/schemas/QuestionTypeEnum"
+                    },
+                    "is_required": {
+                        "type": "boolean"
+                    },
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "min_selections": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "max_selections": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "text_max_length": {
+                        "type": "integer",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "help_text",
+                    "is_required",
+                    "max_selections",
+                    "min_selections",
+                    "options",
+                    "prompt",
+                    "question_type",
+                    "text_max_length"
+                ]
+            },
+            "GeneratedSurvey": {
+                "type": "object",
+                "description": "An unsaved AI draft. Review it, then create it through the ordinary creator endpoints.",
+                "properties": {
+                    "title": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "language": {
+                        "$ref": "#/components/schemas/SurveyLanguageEnum"
+                    },
+                    "questions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/GeneratedQuestion"
+                        }
+                    }
+                },
+                "required": [
+                    "description",
+                    "language",
+                    "questions",
+                    "title"
                 ]
             },
             "Health": {

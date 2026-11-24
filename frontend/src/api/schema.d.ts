@@ -889,6 +889,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/creator/colleges/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Code and name of every active college, for the survey builder's eligibility picker.
+         *
+         *     Creators set ``eligible_colleges`` by code, but the college list was only exposed under
+         *     ``/admin/``. Read-only reference data: no membership records and no counts. Active
+         *     creators only (administrators use ``/admin/colleges/``). Not paginated.
+         */
+        get: operations["creator_colleges_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/creator/surveys/": {
         parameters: {
             query?: never;
@@ -1121,6 +1144,26 @@ export interface paths {
         put?: never;
         /** @description Set the display order: list every question id of the survey once. */
         post: operations["creator_surveys_questions_reorder_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/creator/surveys/generate/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Active colleges for survey eligibility rules
+         * @description GENES: draft a survey with AI. Returns an unsaved draft; nothing is created.
+         */
+        post: operations["creator_surveys_generate_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1653,6 +1696,10 @@ export interface components {
             image: string;
             alt_text?: string;
         };
+        CreatorCollege: {
+            code: string;
+            name: string;
+        };
         CreatorOrganization: {
             /** Format: uuid */
             id: string;
@@ -1759,6 +1806,37 @@ export interface components {
         EligibilityStatusEnum: "ELIGIBLE" | "AUTHENTICATION_REQUIRED" | "MEMBERSHIP_REQUIRED" | "INELIGIBLE";
         EmailRequest: {
             email: string;
+        };
+        GenerateSurveyRequest: {
+            /** Format: uuid */
+            organization: string;
+            /** @description What the survey is about. */
+            prompt: string;
+            question_count: number;
+            /** @default en */
+            language: components["schemas"]["SurveyLanguageEnum"];
+            /**
+             * @description Context for wording only; it never sets eligibility.
+             * @default
+             */
+            audience: string;
+        };
+        GeneratedQuestion: {
+            prompt: string;
+            help_text: string;
+            question_type: components["schemas"]["QuestionTypeEnum"];
+            is_required: boolean;
+            options: string[];
+            min_selections: number | null;
+            max_selections: number | null;
+            text_max_length: number | null;
+        };
+        /** @description An unsaved AI draft. Review it, then create it through the ordinary creator endpoints. */
+        GeneratedSurvey: {
+            title: string;
+            description: string;
+            language: components["schemas"]["SurveyLanguageEnum"];
+            questions: components["schemas"]["GeneratedQuestion"][];
         };
         Health: {
             status: string;
@@ -4344,6 +4422,25 @@ export interface operations {
             };
         };
     };
+    creator_colleges_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatorCollege"][];
+                };
+            };
+        };
+    };
     creator_surveys_list: {
         parameters: {
             query?: {
@@ -4822,6 +4919,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Question"][];
+                };
+            };
+        };
+    };
+    creator_surveys_generate_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateSurveyRequest"];
+                "multipart/form-data": components["schemas"]["GenerateSurveyRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneratedSurvey"];
                 };
             };
         };
