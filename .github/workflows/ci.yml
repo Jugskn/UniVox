@@ -1,4 +1,4 @@
-# UniVox CI — backend (Phase 1). Runs on a self-hosted runner (ITSD 85 requirement).
+# UniVox CI — backend (Phase 1) and frontend (Phase 4). Runs on a self-hosted runner (ITSD 85 requirement).
 # No deployment steps. A green run is the required gate for any future production deploy
 # (D-004); deploy wiring is decided in Phase 7.
 #
@@ -75,3 +75,22 @@ jobs:
       - name: Remove CI image
         if: always()
         run: docker image rm -f univox-api:ci-${{ github.run_id }}
+
+  frontend:
+    name: Frontend lint, types, tests, build and audit
+    runs-on: [self-hosted]
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      # Node runs in a container (like the backend), so the runner needs only Docker.
+      # node_modules lives in an anonymous volume, never in the checkout.
+      - name: Install, lint, format check, type check, unit tests, build, audit
+        run: >-
+          docker run --rm -v "${{ github.workspace }}/frontend:/app" -v /app/node_modules -w /app node:24-slim
+          sh -c "npm ci --no-fund --no-audit && npm run lint && npm run format:check && npm run typecheck
+          && npm test && npm run build && npm audit --audit-level=high --omit=dev"
+
+      # Browser E2E tests (Playwright) need the isolated Compose stack and browsers; they run
+      # locally (docs/PHASE4_EVIDENCE.md) and are wired into CI with deployment in Phase 7.

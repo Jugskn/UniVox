@@ -1,0 +1,32 @@
+# Isolated backend for the Phase 4 browser (Playwright) tests. Never use it for real data.
+#
+#   docker compose -p univox-e2e -f docker-compose.yml -f docker-compose.e2e.yml up -d --build --wait
+#   docker compose -p univox-e2e -f docker-compose.yml -f docker-compose.e2e.yml down -v   # deletes ONLY the e2e volume
+#
+# A separate project name gives it its own database volume and Redis. Ports and the media
+# folder differ from the development stack, so the owner's data is never touched. The
+# frontend under test runs on http://localhost:5174 and proxies to http://127.0.0.1:8100.
+services:
+  api:
+    ports: !override
+      - "127.0.0.1:8100:8000"
+    environment:
+      CSRF_TRUSTED_ORIGINS: http://localhost:5174
+      CORS_ALLOWED_ORIGINS: http://localhost:5174
+      UNIVOX_WEBSOCKET_ALLOWED_ORIGINS: http://localhost:5174
+      # The suite signs in many times within minutes; production limits stay unchanged.
+      UNIVOX_THROTTLE_AUTH_IP: 10000/hour
+      UNIVOX_THROTTLE_LOGIN_IP: 10000/hour
+      UNIVOX_THROTTLE_LOGIN_EMAIL: 10000/hour
+      UNIVOX_THROTTLE_OTP_VERIFY_IP: 10000/hour
+      UNIVOX_THROTTLE_RESPONSES_USER: 10000/hour
+      UNIVOX_THROTTLE_RESPONSES_IP: 10000/hour
+      # Deliver push notices without the 2 s coalescing delay, so tests are quick.
+      UNIVOX_RESULTS_NOTIFY_COALESCE_SECONDS: "0"
+    volumes: !override
+      - ./backend:/app
+      - ./docker-data/e2e-mail:/app/var/mail
+      - ./docker-data/e2e-media:/app/var/media
+  db:
+    ports: !override
+      - "127.0.0.1:55433:5432"
