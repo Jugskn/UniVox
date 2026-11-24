@@ -1,0 +1,26 @@
+# Scheduled maintenance for hosts without cron (Phase 7, D-045). Render's free plan has no cron
+# jobs, so GitHub's scheduler calls the token-protected endpoint. It uses a GitHub-hosted
+# runner on purpose: a self-hosted runner may be offline. Every 30 minutes by default; each
+# call wakes Neon, whose free compute hours are limited (docs/DEPLOYMENT.md section 9).
+# Secrets: MAINTENANCE_TOKEN. Variables: PUBLIC_URL.
+name: Maintenance
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: vars.PUBLIC_URL != ''
+    steps:
+      - name: Trigger lifecycle transitions (and retention when due)
+        env:
+          TOKEN: ${{ secrets.MAINTENANCE_TOKEN }}
+        run: >-
+          curl -fsS -X POST --retry 5 --retry-delay 20 --retry-all-errors --max-time 90
+          -H "Authorization: Bearer $TOKEN" "${{ vars.PUBLIC_URL }}/api/v1/maintenance/run/"

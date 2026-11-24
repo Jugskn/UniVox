@@ -1,4 +1,4 @@
-// Same-origin reverse proxy to the Render backend (Phase 7, D-041).
+// Same-origin reverse proxy to the Render backend (Phase 7, D-043).
 //
 // The browser only ever talks to the Cloudflare Pages origin, so the session and CSRF
 // cookies are first-party (SameSite=Lax keeps working; no third-party-cookie problems) and

@@ -1,0 +1,61 @@
+# UniVox production deploy (Phase 7, D-042). NOT active until the owner pushes the repo and
+# configures the secrets below. It runs ONLY after the CI workflow succeeded on main, and
+# only for that exact commit, so an untested push can never reach production. Both hosts have
+# auto-deploy disabled (Render `autoDeploy: false`; Cloudflare Pages uses direct upload, with
+# no Git integration). The `production` environment should require the owner's approval.
+#
+# Secrets: RENDER_DEPLOY_HOOK_URL, CLOUDFLARE_API_TOKEN (Pages: Edit), CLOUDFLARE_ACCOUNT_ID
+# Variables: PAGES_PROJECT (e.g. univox), PUBLIC_URL (e.g. https://univox.pages.dev)
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy tested commit
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: [self-hosted]
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - name: Check out the tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Deploy backend (Render deploy hook, pinned to the tested commit)
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: docker run --rm -e HOOK curlimages/curl:8.11.1 -fsS -X POST "$HOOK&ref=${{ github.event.workflow_run.head_sha }}"
+
+      - name: Wait for the backend to be live
+        run: >-
+          docker run --rm curlimages/curl:8.11.1 -fsS --retry 30 --retry-delay 10 --retry-all-errors
+          --max-time 30 "${{ vars.PUBLIC_URL }}/api/v1/health/live"
+
+      - name: Build and deploy frontend (Cloudflare Pages direct upload)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: >-
+          docker run --rm -e CLOUDFLARE_API_TOKEN -e CLOUDFLARE_ACCOUNT_ID
+          -v "${{ github.workspace }}/frontend:/app" -v /app/node_modules -w /app node:24-slim
+          sh -c "npm ci --no-fund --no-audit && npm run build &&
+          npx --yes wrangler@4 pages deploy dist --project-name ${{ vars.PAGES_PROJECT }} --branch main
+          --commit-hash ${{ github.event.workflow_run.head_sha }}"
+
+      - name: Smoke test through the public origin (HTTPS, proxy, database)
+        run: >-
+          docker run --rm curlimages/curl:8.11.1 -fsS --retry 6 --retry-delay 10 --retry-all-errors
+          --max-time 60 "${{ vars.PUBLIC_URL }}/api/v1/health/ready"

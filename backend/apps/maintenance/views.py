@@ -1,4 +1,4 @@
-"""Token-protected maintenance trigger for hosts without a scheduler (Phase 7, D-043).
+"""Token-protected maintenance trigger for hosts without a scheduler (Phase 7, D-045).
 
 Render's free tier has no cron jobs or background workers. An external scheduler (a GitHub
 Actions schedule or cron-job.org) calls this endpoint with a bearer token. It is disabled

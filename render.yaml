@@ -1,0 +1,73 @@
+# Render Blueprint for UniVox (Phase 7). NOT applied: provisioning needs owner approval.
+# Free plan only. Auto-deploy is OFF: the GitHub "Deploy" workflow triggers a deploy of the
+# exact commit whose CI run passed (D-004, D-042). Secrets are `sync: false`: Render asks for
+# them in the dashboard; they never live in Git. See docs/DEPLOYMENT.md.
+services:
+  - type: web
+    name: univox-api
+    runtime: docker
+    plan: free
+    region: singapore # keep the Neon project in the same region (AWS ap-southeast-1)
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    # /health/live never touches the database, so Render's probes do not keep Neon awake
+    # (Neon free compute hours are limited).
+    healthCheckPath: /api/v1/health/live
+    autoDeploy: false
+    envVars:
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.prod
+      - key: DATABASE_URL # Neon DIRECT (non-pooled) URL with ?sslmode=require
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: univox-redis
+          property: connectionString
+      - key: DJANGO_ALLOWED_HOSTS # the onrender.com host only, e.g. univox-api.onrender.com
+        sync: false
+      - key: CSRF_TRUSTED_ORIGINS # the Pages origin, e.g. https://univox.pages.dev
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS # same value
+        sync: false
+      - key: UNIVOX_WEBSOCKET_ALLOWED_ORIGINS # same value
+        sync: false
+      - key: UNIVOX_NUM_PROXIES # Cloudflare function (1) + Render proxy (1)
+        value: "2"
+      - key: DJANGO_DB_CONN_MAX_AGE # let Neon scale to zero; no stale pooled connections
+        value: "0"
+      - key: UNIVOX_COVER_STORAGE_BACKEND
+        value: apps.surveys.db_storage.DatabaseStorage
+      - key: DJANGO_SECRET_KEY
+        sync: false
+      - key: UNIVOX_OTP_HASH_KEY
+        sync: false
+      - key: UNIVOX_PARTICIPATION_GUARD_KEY
+        sync: false
+      - key: UNIVOX_RESPONDENT_KEY_SECRET
+        sync: false
+      - key: UNIVOX_MAINTENANCE_TOKEN
+        sync: false
+      - key: EMAIL_BACKEND
+        value: django.core.mail.backends.smtp.EmailBackend
+      - key: EMAIL_HOST
+        sync: false
+      - key: EMAIL_PORT
+        value: "587"
+      - key: EMAIL_HOST_USER
+        sync: false
+      - key: EMAIL_HOST_PASSWORD
+        sync: false
+      - key: DEFAULT_FROM_EMAIL
+        sync: false
+      - key: GEMINI_API_KEY # optional: empty = GENES reports "unavailable"
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+
+  - type: keyvalue
+    name: univox-redis
+    plan: free
+    region: singapore
+    maxmemoryPolicy: allkeys-lru
+    ipAllowList: [] # internal connections only

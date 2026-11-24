@@ -591,7 +591,7 @@ D-036 to D-039) while building the frontend. No business policy was changed.
 
 | ID | Decision | Needed before |
 |---|---|---|
-| D-020 | Production OTP email provider (free tier, no payment method) | Phase 7 (dev uses a mock) |
+| D-020 | Production OTP email provider (free tier, no payment method). Options in D-046 | Deployment (code ready; owner chooses) |
 | — | Final retention period for drafts cancelled by revocation (D-034) | Before such drafts may be cleaned up |
 | — | Reopening a closed survey and restoring a removed one (deferred since Phase 2) | Before either is built |
 
@@ -623,3 +623,51 @@ D-026, D-029 and D-030 are kept in their *History* lines.
 - **N-5 (2026-11-24): Phase 5 scope.** The owner replaced the planned question-quality
   assistant with GENES (D-040). References above to "Phase 5 = AI analysis" now mean GENES;
   the quality assistant is an optional future enhancement.
+
+## D-042 Phase 7 authorization and acceptance status - Approved (2026-11-25)
+- Phases 0-3 accepted. Phase 4 approved for progression. Phase 6 approved for progression.
+- **Phase 5 GENES live generation verified by the owner on 2026-11-25** with the existing Gemini
+  configuration (`gemini-3.5-flash-lite`): relevant title, description and exactly three questions
+  (rating, multiple choice, long text). The owner also confirmed saving the generated draft, editing it
+  in the builder, adding the other question types, uploading a cover, survey settings and interactive
+  preview. This supersedes the qualification in D-041 for generation itself; regeneration and error
+  paths are still part of the deployed acceptance run.
+- Remaining manual acceptance is **deferred and consolidated** into the deployed environment
+  (`docs/DEPLOYMENT.md` section 10). No deferred test is claimed as passed.
+- The AI Question-Quality Assistant stays out of scope.
+- Phase 7 preparation is authorized to run locally with verified local commits. **Not authorized:**
+  creating remote repositories, pushing, provisioning cloud resources, paid services, live Gemini
+  requests, deleting databases or volumes, or deploying.
+- CI gate (D-004 finalised): Render `autoDeploy: false` and Cloudflare Pages direct upload (no Git
+  integration), so neither host can deploy on its own. `.github/workflows/deploy.yml` runs only after the
+  CI workflow succeeded on `main`, for that exact commit, in a `production` environment with owner approval.
+- Housekeeping: the stopped one-shot container `univox-e2e-p6-migrate-1` had inherited a Gemini key and was
+  removed (container only; all volumes untouched). The owner's live dev stack keeps its key on purpose.
+
+## D-043 Same-origin hosting through a Pages Functions proxy - Proposed (2026-11-25, awaiting owner)
+- Problem: Cloudflare Pages and Render are different sites, so session cookies would be third-party.
+- Decision: `frontend/functions/` proxies `/api/v1/*` and `/ws/v1/*` to `BACKEND_ORIGIN` (HTTPS only).
+  Cookies stay first-party `SameSite=Lax`; CSRF and WebSocket Origin checks use the Pages origin; the
+  frontend keeps relative URLs. Forwarded-IP headers are rebuilt from `CF-Connecting-IP`.
+- Alternatives rejected: `SameSite=None` cross-site cookies (blocked by Safari/ITP, weaker CSRF
+  posture); a custom domain with a shared parent (costs money).
+- Cost/limits: Functions share the Workers Free quota of 100,000 requests/day. WebSocket pass-through
+  is unverified until the deployed test. Spoofable per-IP throttles when the Render host is called directly.
+
+## D-044 Persistent cover storage in PostgreSQL - Proposed (2026-11-25, awaiting owner)
+- Render's disk is ephemeral; Cloudflare R2, S3 and similar need a payment method or a new dependency.
+- Decision: `DatabaseStorage` behind the existing `STORAGES["covers"]` adapter (table `StoredFile`),
+  selected by `UNIVOX_COVER_STORAGE_BACKEND`. Covers are re-encoded and capped (1.5 MiB), share Neon's 1 GB
+  and its backups, and are still served only by the access-checked view. Switching to an object store later
+  needs only a different backend setting (and a copy of existing blobs).
+
+## D-045 Maintenance trigger without a host scheduler - Proposed (2026-11-25, awaiting owner)
+- Render free has no cron or workers. `POST /api/v1/maintenance/run/` (bearer token, constant-time compare,
+  404 on any failure, disabled when unset, throttled) runs the existing idempotent, advisory-locked tasks.
+  A GitHub-hosted scheduled workflow calls it every 30 minutes; cron-job.org or a local run are fallbacks.
+- No keep-alive pinging (burns free hours). Neon compute budget is documented in `docs/DEPLOYMENT.md` section 7.
+
+## D-046 Production email (resolves D-020 once chosen) - **Owner decision needed**
+- Implemented: SMTP via environment variables only; failures are swallowed and logged without address or code.
+- Choose: (1) Gmail SMTP with a dedicated account and App Password (recommended; delivers without owning a
+  domain, OTPs transit that account), or (2) Brevo SMTP free (300/day; weaker deliverability without a domain).

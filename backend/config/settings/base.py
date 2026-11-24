@@ -221,7 +221,7 @@ UNIVOX_MAX_REQUEST_BYTES = env_int("UNIVOX_MAX_REQUEST_BYTES", 2 * 1024 * 1024 +
 DATA_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
 
-# --- Email (file-based mock in development; SMTP in production, D-020/D-044) ---
+# --- Email (file-based mock in development; SMTP in production, D-020/D-046) ---
 EMAIL_BACKEND = env("EMAIL_BACKEND", "django.core.mail.backends.filebased.EmailBackend")
 EMAIL_HOST = env("EMAIL_HOST")
 EMAIL_PORT = env_int("EMAIL_PORT", 587)

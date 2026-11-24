@@ -1,4 +1,4 @@
-"""Persistent cover storage in PostgreSQL (Phase 7, D-042).
+"""Persistent cover storage in PostgreSQL (Phase 7, D-044).
 
 Render's filesystem is ephemeral and every object store with a free tier needs either a
 payment method or a new dependency. Covers are small (<= 1.5 MiB after re-encoding), so

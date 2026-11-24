@@ -644,3 +644,13 @@ suite, Ruff, migration check, OpenAPI and E2E (46/46) pass; owner acceptance pen
 - [ ] Live GENES generation: **unverified** (release qualification; procedure in `docs/PHASE6_EVIDENCE.md` section 10).
 - [ ] Owner manual acceptance (`docs/PHASE6_EVIDENCE.md` section 11). Evidence: `docs/PHASE6_EVIDENCE.md`.
 
+
+## Phase 7 - Deployment preparation `[~]` (2026-11-25; **not deployed**)
+- [x] D-042 recorded: GENES live generation verified by the owner; Phase 6 approved; manual acceptance deferred to the deployed environment.
+- [x] Provider limits verified from official pages (`docs/DEPLOYMENT.md` section 2).
+- [x] Backend production readiness: migrate-on-start entrypoint, SMTP config, DB-backed persistent covers (D-044), token-protected maintenance trigger (D-045), deploy checks for Redis/cover storage/DB TLS now fail CI.
+- [x] Frontend hosting: Pages Functions same-origin proxy with unit tests (D-043), SPA routing, security headers; production build, lint, types, format, audit pass.
+- [x] Gated CI/CD design: `deploy.yml` (after CI success only), `maintenance.yml`, `render.yaml` with auto-deploy off.
+- [x] Env templates and `docs/DEPLOYMENT.md` (owner steps, security summary, backups, rollback, acceptance checklist). Evidence: `docs/PHASE7_EVIDENCE.md`.
+- [ ] **OWNER:** GitHub repo + push, Neon, Render, Cloudflare Pages, email provider (D-046), secrets (`docs/DEPLOYMENT.md` section 4).
+- [ ] Deploy, then run the consolidated post-deployment acceptance checklist (section 10). Nothing in it is claimed passed.

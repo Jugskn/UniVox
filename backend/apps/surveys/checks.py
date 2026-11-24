@@ -15,7 +15,7 @@ def cover_storage_is_not_local(app_configs=None, **kwargs):
             Warning(
                 "Survey cover images use local file storage.",
                 hint="Set UNIVOX_COVER_STORAGE_BACKEND=apps.surveys.db_storage.DatabaseStorage "
-                "(or an object store); Render's filesystem is ephemeral (D-023, D-042).",
+                "(or an object store); Render's filesystem is ephemeral (D-023, D-044).",
                 id="univox.W001",
             )
         ]
