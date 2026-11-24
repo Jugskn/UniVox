@@ -23,7 +23,9 @@ provider-specific gating is designed in Phase 7.
 | Dependency audit | `pip-audit --strict` against the hash-pinned lock files |
 
 Each run uses its own Compose project (`univox-ci-<run id>`), image tag and database
-volume, with no host ports (`docker-compose.ci.yml`). So it cannot collide with a running
+volume, with no host ports (`docker-compose.ci.yml`). Since Phase 3 the `api` service also
+starts a throwaway Redis container (no host port, no persistence); the tests themselves use
+in-memory stand-ins and simulate Redis failures. So it cannot collide with a running
 developer stack or with the native PostgreSQL on port 5432. Everything is removed at the end.
 
 ## Run the same steps locally (PowerShell)

@@ -1,4 +1,4 @@
-# UniVox — Milestone Checklist (Phase 1: Backend Foundation; Phase 2: Surveys)
+# UniVox — Milestone Checklist (Phase 1: Backend Foundation; Phase 2: Surveys; Phase 3: Responses and Results)
 
 > The milestone titles are owner-approved (Phase 0). The tasks and acceptance criteria below
 > are **proposed** and need owner review before each milestone starts.
@@ -283,3 +283,115 @@ and 404; no membership data or creator identity in responses; bounded query coun
 - [x] D-033: `results_access` grants oversight to active creators and administrators for every timing × audience combination, flagged `oversight=True`; it never opens unopened surveys and never releases unmoderated text.
 
 **Acceptance:** `tests/test_survey_revocation.py` (11) and the D-031/D-033 cases in `tests/test_results_policy.py` pass; full regression suite, Ruff, migration check and OpenAPI validation pass.
+
+
+---
+
+# Phase 3 — Participation, anonymous responses, privacy-preserving results, real-time updates
+
+> Authorized by the owner on 2026-11-24 to run M3.0–M3.17 continuously without milestone
+> stops. Local commits at verified milestones are authorized; nothing is pushed or deployed;
+> Phase 4 is not started. Out of scope: the React frontend and the AI question-quality
+> assistant. Evidence: `docs/PHASE3_EVIDENCE.md`. Status `[~]` = implemented and verified,
+> owner acceptance pending.
+
+## M3.0 — Baseline verification and decisions `[~]`
+- [x] Git clean on `main` at `b6cd290`; Docker stack healthy; no uncommitted work.
+- [x] Baseline suite re-run: 681 passed (see evidence for the coverage note).
+- [x] D-022, D-026, D-029, D-030 recorded as Approved (2026-11-24) with history; D-034 added.
+- [x] Phase 3 acceptance criteria below.
+
+**Acceptance:** baseline green before changes; decisions dated 2026-11-24; superseded
+"pending" entries kept as history; no unrelated decision approved.
+
+## M3.1 — Participation data models `[~]`
+- [x] `ParticipationGuard`, `Submission`, `SubmissionRevision`, `Answer`, `AnswerSelection`,
+      `TextAnswer`, `AggregateSnapshot`, `TextModerationItem`, `SurveyDataRetention`;
+      `MaintenanceRun`; `User.respondent_salt`; D-034 fields on `Survey`.
+- [x] Constraints: one guard per (survey, guard); one submission per (survey, respondent key);
+      withdrawal/severance/revision consistency; rating 1–5; one answer per question;
+      unique selections; non-empty text; moderation state consistency.
+
+**Acceptance:** no account id, email, IP or membership attribute next to answers (tested);
+constraints rejected by the database itself (tested).
+
+## M3.2 — Anonymous participation architecture `[~]`
+- [x] Per-survey guard under `UNIVOX_PARTICIPATION_GUARD_KEY`; per-survey respondent key under
+      the new `UNIVOX_RESPONDENT_KEY_SECRET` and a per-account salt; `*_PREVIOUS` rotation.
+- [x] Production refuses weak or reused keys (four distinct secrets).
+
+**Acceptance:** guards and keys differ per survey and from each other; a different secret
+gives different values; rotation with `*_PREVIOUS` keeps matching; withdrawal plus
+re-registration cannot answer again or reach old answers (tested).
+
+## M3.3 — Answer validation and submission `[~]`
+- [x] Five types; required/optional; ids; limits; duplicates; unknown and cross-survey
+      questions; lifecycle; eligibility (membership record only); authentication; CSRF.
+- [x] One transaction; validation before any write; errors keyed by question id.
+
+**Acceptance:** 20 invalid-answer cases and 6 malformed payloads return 400 and store nothing.
+
+## M3.4 — Duplicate prevention and concurrency `[~]`
+- [x] Survey row lock + unique constraints; `Idempotency-Key` replay.
+- [x] Real-thread tests: 4 simultaneous submits → exactly 1; submits racing a closure are
+      never accepted after it, and the snapshot contains every accepted answer.
+
+## M3.5 — Response revision `[~]`
+- [x] Whole-questionnaire replacement; one respondent; revision number and day only.
+- [x] Refused when disabled, closed, missing; old moderation items withdrawn.
+
+## M3.6 — Response withdrawal `[~]`
+- [x] Active: answers deleted, excluded, guard kept, idempotent.
+- [x] Closed: snapshot frozen first and unchanged; answers deleted; link severed (D-027).
+- [x] Account withdrawal: active excluded, closed severed (answers kept), public text withdrawn.
+
+## M3.7 — Aggregation engine `[~]`
+- [x] Single and multiple choice distributions, rating distribution/mean/median, respondent
+      and per-question answered counts, text counts; methodology and basis notes.
+
+**Acceptance:** exact counts and percentages for a 6-respondent fixture; revisions not
+double-counted; no combined percentage; no breakdown fields.
+
+## M3.8 — Small-group privacy (D-029) `[~]`
+- [x] Survey-level and question-level threshold of five, for every viewer and every endpoint,
+      WebSocket versions included; settings cannot lower it; no filters exist.
+
+**Acceptance:** respondent counts 0, 1, 4, 5, 6 × visitor, member, creator, administrator,
+creator endpoint and administrator endpoint: below five no number at all is released.
+
+## M3.9 — Results timing and audience `[~]`
+- [x] Every timing × audience; D-031 after closure; D-033 oversight; no results before
+      opening; ended creators and revoked organizations lose oversight; removed surveys
+      administrator-only. Access matrix in `docs/API.md`.
+
+## M3.10 — Text moderation and privacy `[~]`
+- [x] Deterministic screener (EN/FIL/CEB phrases); queue; approve with de-identified copy,
+      confirmation and acknowledgement rules; reject; private text never public.
+
+## M3.11 — Redis and Django Channels `[~]`
+- [x] Redis 8 in Compose; Redis cache and channel layer from `REDIS_URL`; Daphne ASGI.
+- [x] Session-authenticated WebSockets; origin allow-list; per-event re-authorization;
+      data-free notifications; coalescing; safe group names; outage handling.
+
+## M3.12 — Retention and scheduled maintenance `[~]`
+- [x] `raw-text-responses`, `participation-records`, `maintenance-runs` tasks; archive
+      reported only; D-034 drafts exempt; `run_maintenance` with advisory locks and run log.
+
+## M3.13 — Administrative oversight `[~]`
+- [x] Participation statistics (banded), activity list, moderation queue, maintenance runs,
+      refused-attempt summary without identities.
+
+## M3.14 — API integration `[~]`
+- [x] 19 new endpoints under `/api/v1/` plus the WebSocket; permission matrix extended
+      (102 rows × 4 roles); OpenAPI validates with no warnings; `docs/API.md` Phase 3.
+
+## M3.15 — Synthetic demonstration data `[~]`
+- [x] Eight Phase 3 demo surveys, twelve fictional respondents that cannot sign in; idempotent;
+      never touches existing submissions; refuses production.
+
+## M3.16 — Automated testing and security `[~]`
+- [x] Full suite, coverage, Ruff, migrations, OpenAPI, deploy checks, pip-audit, hygiene.
+
+## M3.17 — End-to-end verification `[~]`
+- [x] Live walkthrough in an isolated Compose project with real Redis and WebSockets
+      (`docs/PHASE3_EVIDENCE.md`).

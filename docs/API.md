@@ -1,11 +1,13 @@
-# UniVox API — Phases 1 and 2
+# UniVox API — Phases 1 to 3
 
 Base path: `/api/v1/`. JSON, plus multipart for uploads and image bytes for cover images.
 The machine-readable contract is the OpenAPI schema at `GET /api/v1/schema/` (Swagger UI
 at `/api/v1/schema/docs/`); this page summarizes it. Phase 1 covers health, authentication,
 membership records, roles, audit, organizations and privacy. Phase 2 adds survey authoring,
 cover images, publication and lifecycle, public discovery and eligibility, and
-administrative survey oversight. Responses, results and push updates arrive in Phase 3.
+administrative survey oversight. Phase 3 adds participation (submit, revise, withdraw),
+privacy-preserving results, text moderation, WebSocket notifications and maintenance
+oversight (section *Phase 3* below).
 
 ## Conventions
 
@@ -14,7 +16,7 @@ administrative survey oversight. Responses, results and push updates arrive in P
 | Authentication | Django session cookie `univox_session` (HttpOnly, SameSite=Lax, Secure in production). Decision D-021. |
 | CSRF | Every unsafe request (POST/PUT/PATCH/DELETE), **including anonymous ones** such as login, must send `X-CSRFToken` with the value of the `csrftoken` cookie. Get it from `GET /auth/csrf`. |
 | Errors | `{"error": {"code": "...", "message": "...", "details": {...}}}`. `details` holds field errors for `validation_error` and `retry_after_seconds` for `throttled`. |
-| Status codes | 400 `validation_error` / `business_rule_violation` / `survey_not_ready`, 401 `not_authenticated` / `invalid_credentials`, 403 `permission_denied` (or a specific code such as `self_review_forbidden`), 404 `not_found`, 405 `method_not_allowed`, 409 `conflict` / `survey_locked` / `invalid_transition`, 413 `payload_too_large` (body above `UNIVOX_MAX_REQUEST_BYTES`, about 2 MiB by default), 429 `throttled`, 503 readiness failure. |
+| Status codes | 400 `validation_error` / `business_rule_violation` / `survey_not_ready` / `identifier_remains` / `findings_not_acknowledged`, 401 `not_authenticated` / `invalid_credentials`, 403 `permission_denied` (or a specific code such as `self_review_forbidden`), 404 `not_found`, 405 `method_not_allowed`, 409 `conflict` / `survey_locked` / `invalid_transition` / `already_submitted` / `survey_not_accepting` / `revision_not_allowed` / `moderation_conflict`, 403 `not_eligible` / `membership_required` / `results_not_available`, 404 `no_submission`, 413 `payload_too_large` (body above `UNIVOX_MAX_REQUEST_BYTES`, about 2 MiB by default), 429 `throttled`, 503 readiness failure. |
 | Pagination | `?page=N&page_size=M` (default 20, max 100). Lists return `{count, next, previous, results}`. |
 | Filtering | Exact-match filters as query parameters; `?search=` free text; `?ordering=field` or `-field`. Each list below names its filters. |
 | IDs | UUIDs for users, membership records, organizations, requests, assignments, surveys, questions and options. Integers for colleges, audit events and removal records. |
@@ -251,7 +253,7 @@ Management commands); reads never wait for it.
 The removal record never holds the administrator's identity or the note. Both are kept only
 in the `survey.removed` audit event, which the 12-month audit retention deletes (D-028).
 
-### Results configuration (enforced in Phase 3)
+### Results configuration (enforced since Phase 3)
 
 `results_timing` and `results_audience` are independent settings, locked at publication. The
 rule service `apps.surveys.results_policy.results_access(user, survey, has_participated=…)`
@@ -262,7 +264,182 @@ access to available aggregates whatever the timing (D-033). Such decisions carry
 suppressed small groups or unmoderated text. Nothing is shown before the survey opens,
 and a removed survey's results are for administrators only. `may_release_text_response` releases a text answer
 only when the survey opted in (`PUBLIC_AFTER_MODERATION`) **and** moderation approved it.
-Phase 2 exposes no counts.
+See *Phase 3* for the endpoints that apply these rules.
+
+## Phase 3: participation, results, moderation and push
+
+Privacy model in brief: a member's participation is recorded as a keyed, per-survey
+**guard** (no account id, no link to answers, only a day). Their answers sit under a
+separate keyed, per-survey **respondent key** that only the server can recompute from the
+signed-in account. Neither value is ever returned, logged or broadcast. Creators and
+administrators see aggregates only, withheld below **five** respondents (D-029). See
+`docs/DECISIONS.md` (D-012, D-022, D-026, D-027, D-029, D-030 and "Phase 3 implementation
+defaults").
+
+### Participant endpoints
+
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| GET | `/surveys/{id}/participation/` | Verified | Your status and next actions (below). |
+| POST | `/surveys/{id}/response/` | Member | Submit the whole questionnaire → **201**. Optional `Idempotency-Key` header (8–128 of `[A-Za-z0-9_-]`): a retry with the same key after success → **200** with the same result. |
+| GET | `/surveys/{id}/response/` | Verified | Your current answers, in the request shape. 404 `no_submission` when none is linked. |
+| PUT | `/surveys/{id}/response/` | Member | Replace the whole response (revision). Needs `allow_response_revision`, an open survey and current eligibility. |
+| POST | `/surveys/{id}/response/withdraw/` | Verified | `{"confirm": "WITHDRAW"}`. Final and idempotent; returns `{survey, status}` (`WITHDRAWN` while open, `RECORDED` after closure). |
+
+Submit, revise and withdraw are throttled per account (`UNIVOX_THROTTLE_RESPONSES_USER`,
+60/hour) and per IP (`UNIVOX_THROTTLE_RESPONSES_IP`, 300/hour). A survey you cannot discover
+is 404, unless you already have a record in it, so a member who became ineligible can still
+view or withdraw.
+
+**Submission body** (`selected_options` for choice questions, `rating` 1–5, `text`):
+
+```json
+{"answers": [
+  {"question": "…", "selected_options": ["…"]},
+  {"question": "…", "rating": 4},
+  {"question": "…", "text": "Fine"}
+]}
+```
+
+Optional questions may be left out, or sent as `null`, `[]` or blank text. Text is
+NFC-normalized and trimmed; short text joins lines; control characters are refused. All
+problems come back at once, keyed by question id:
+
+```json
+{"error": {"code": "validation_error", "message": "Some answers are missing or invalid.",
+  "details": {"answers": {"<question id>": [{"code": "selection_count",
+                                             "message": "Select between 1 and 2 options."}]},
+              "non_field_errors": [{"code": "unknown_field", "message": "…"}]}}}
+```
+
+Answer codes: `required`, `unknown_question` (also used for questions of another survey),
+`duplicate_answer`, `unknown_field`, `wrong_answer_field`, `invalid_type`, `unknown_option`,
+`duplicate_selection`, `selection_count`, `out_of_range`, `too_long`, `invalid_characters`.
+General codes: `invalid_payload`, `invalid_question`, `invalid_answer`, `too_many_answers`
+(more than 200). Other refusals: 403 `membership_required`, 403 `not_eligible` (with
+`details.reasons`), 409 `survey_not_accepting` (with `details.state_reason`), 409
+`already_submitted`, 409 `revision_not_allowed`, 404 `no_submission`. Nothing is stored when
+a request is refused.
+
+**Participation status** (`GET /participation/`):
+
+```json
+{"survey": "…", "status": "SUBMITTED", "submitted_at": "…", "revised_at": null,
+ "revision_count": 0, "can_submit": false, "can_revise": true, "can_withdraw": true,
+ "allow_response_revision": true,
+ "eligibility": {"can_participate": true, "accepting_responses": true, "state_reason": null,
+                 "status": "ELIGIBLE", "reasons": []}}
+```
+
+`status` is `NOT_PARTICIPATED`, `SUBMITTED`, `WITHDRAWN` (withdrawn while open), or
+`RECORDED`: participation is on record but no answers are linked to this account any more
+(withdrawn after closure, a re-registered account, or past the 30-day participation-record
+retention).
+
+### Results
+
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| GET | `/surveys/{id}/results/` | Public | Released when timing **and** audience allow (D-010, D-025, D-031). Otherwise 403 `results_not_available` with `details.reason`: `not_open`, `authentication_required`, `audience_restricted`, `after_closing`, `after_participation`. Hidden and removed surveys are 404. Query parameters are ignored: there are no filters. |
+| GET | `/surveys/{id}/text-responses/?question={id}` | Public | Moderated, de-identified public text of one text question (`PUBLIC_AFTER_MODERATION` surveys only), paginated `{count, next, previous, results: [{text}]}`. Same access as the results, plus the threshold for the survey and the question (`reason: suppressed`). Private text → 403 `text_not_public`. |
+| GET | `/creator/surveys/{id}/results/` | Creator(org) | Oversight aggregates whatever the release timing (D-033), still withheld below five. Ended creators lose it. |
+| GET | `/creator/surveys/{id}/text-responses/?question={id}` | Creator(org) | `PRIVATE` surveys: the raw answers (threshold-gated, random order, no ids or times). Public-text surveys: only the approved public versions. |
+| GET | `/admin/surveys/{id}/results/` | Admin | Oversight aggregates, removed surveys included. |
+
+The results document has the same shape for every audience; `access` says why it was
+released:
+
+```json
+{"survey": "…", "status": "ACTIVE", "source": "LIVE", "suppressed": false,
+ "respondents": {"count": 12, "suppressed": false, "minimum": 5},
+ "questions": [
+   {"id": "…", "position": 1, "prompt": "…", "question_type": "SINGLE_CHOICE",
+    "is_required": true, "suppressed": false, "answered": 12,
+    "options": [{"id": "…", "label": "Walk", "count": 7, "percent": 58.3}]},
+   {"id": "…", "position": 3, "question_type": "RATING", "suppressed": false, "answered": 12,
+    "rating": {"distribution": [{"value": 1, "count": 0, "percent": 0.0}],
+               "mean": 3.75, "median": 4.0, "scale": {"min": 1, "max": 5}}},
+   {"id": "…", "position": 5, "question_type": "LONG_TEXT", "suppressed": true,
+    "answered": null}],
+ "methodology_note": "Voluntary-response survey. … not a representative sample. …",
+ "basis_note": "Counts include each respondent's current answer once; …",
+ "access": {"oversight": false, "reason": "allowed"}}
+```
+
+(Abbreviated: every question carries `id, position, prompt, question_type, is_required,
+suppressed, answered`, and the rating distribution lists the values 1 to 5.)
+
+- `source` is `LIVE` while the survey accepts responses and `FINAL_SNAPSHOT` once it
+  stopped: frozen at closure, so later withdrawals do not change it (D-027).
+- Fewer than five counted respondents: `suppressed: true`, `respondents.count: null`, and
+  every question is `suppressed` with no figures. A question answered by fewer than five
+  people is suppressed on its own. Percentages are of the question's answered count;
+  multiple-choice totals can exceed 100%. Text questions report `{answer_count,
+  public_excerpts}` only. No combined percentage across questions is computed.
+
+### Push updates (WebSocket)
+
+`ws(s)://<api host>/ws/v1/surveys/{id}/results/`. It is not HTTP, so it is not in the
+OpenAPI schema. The handshake must carry an allowed `Origin`
+(`UNIVOX_WEBSOCKET_ALLOWED_ORIGINS`, by default the CSRF trusted origins; a missing or other
+origin is refused) and authenticates with the session cookie. You may subscribe to any
+survey you could open over REST.
+
+| Direction | Message |
+|---|---|
+| server → client | `{"type": "subscribed", "survey", "status", "results_available", "version"}` on connect, and in reply to `sync` |
+| server → client | `{"type": "results.changed", "survey", "version"}` when the released results changed (only to viewers who may see them) |
+| server → client | `{"type": "survey.changed", "survey", "status", "results_available", "version"}` after a lifecycle change |
+| client → server | `{"type": "ping"}` → `{"type": "pong"}`; `{"type": "sync"}` → `subscribed` |
+
+Messages never contain counts, answers or identities: refetch the REST results, which
+re-authorize every time. `version` is an opaque value that changes only when the released,
+already suppressed document changes, so it does not tick with each response below the
+threshold. `results.changed` notices are coalesced per connection
+(`UNIVOX_RESULTS_NOTIFY_COALESCE_SECONDS`, default 2); `survey.changed` is sent at once and supersedes a pending notice. Close codes: 4400 bad frame (512
+bytes at most; only `ping` and `sync`), 4401 the session ended, 4403 access lost (checked
+again on every event), 1011 Redis unavailable.
+
+**Reconnect guidance:** reconnect with exponential backoff (1 s, doubling to 30 s, with
+jitter). After `subscribed`, compare `version` with the version of your last fetch and
+refetch if it differs. On 4401 sign in again; on 4403 stop. If Redis is down, REST keeps
+working: poll `GET /results/` sparingly until the socket reconnects. Render's free tier may
+sleep, which drops sockets (CLAUDE.md).
+
+### Administration (Phase 3, Admin only)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/admin/surveys/{id}/participation/` | `respondents`, `withdrawn`, `revised` (each `{count, suppressed, minimum}`, withheld below five), snapshot time and reason, retention steps done, moderation counts by state. |
+| GET | `/admin/participation-stats/` | The same for every published or removed survey, paginated, newest first; `?status=`. |
+| GET | `/admin/submission-attempts/` | Refused attempts in the last `?days=` (1–90, default 7), optional `?survey=`: `by_reason[] {survey, reason, count}` and `top_sources[] {source, count}`. `source` is a keyed fingerprint of the client address; no account, IP or answer is stored. |
+| GET | `/admin/text-moderation/` | Queue, oldest first. Filters `status, survey, question`. Items show `text` (raw, only while `PENDING`), `flags` (stored finding codes), `findings` (codes, severities, spans), `public_text`, `rejection_reason`, `created_on`, `decided_at`. No respondent or submission data. |
+| GET | `/admin/text-moderation/{id}/` | |
+| POST | `/admin/text-moderation/{id}/approve/` | `{public_text, confirm_deidentified: true, acknowledge_findings?, note?}` publishes the edited version. 400 `identifier_remains` while an email, phone, ID-like number, link or handle remains; 400 `findings_not_acknowledged` for softer findings; 409 if not pending or the survey cannot publish text. |
+| POST | `/admin/text-moderation/{id}/reject/` | `{reason, note?}`; reasons `CONTAINS_IDENTIFIERS, CANNOT_DEIDENTIFY, HARMFUL, OFF_TOPIC, OTHER`. |
+| GET | `/admin/maintenance-runs/` | Scheduled-maintenance log (counts only). Filters `task, status, dry_run, trigger`. |
+| GET | `/admin/maintenance-runs/{id}/` | |
+| GET | `/admin/surveys/` | New filter `?revocation_cancelled=true` (D-034). The detail now includes `revocation_cancellation` `{cancelled_at, reason, history[], exempt_from_inactive_draft_cleanup}`. |
+
+Moderation decisions are audited (`text_moderation.approved` and `.rejected`, with the actor
+and the note, never the text). Refused submissions are audited as `response.rejected`
+without actor, IP or user agent. Accepted submissions, revisions and withdrawals are not
+audited per person.
+
+### Results access matrix
+
+| Viewer | LIVE | AFTER_PARTICIPATION | AFTER_CLOSING |
+|---|---|---|---|
+| Visitor (audience `EVERYONE`) | while active and after | never | after closure |
+| Eligible member (`EVERYONE` or `ELIGIBLE_MEMBERS`) | while active and after | after their own counted submission, also after closure (D-031), while the participation record exists (30 days after closure) | after closure |
+| Ineligible member (`ELIGIBLE_MEMBERS`) | never | never | never |
+| Members and visitors (`CREATORS_AND_ADMINS`) | never | never | never |
+| Active creator of the organization | always once opened (oversight) | same | same |
+| Administrator | always once opened, removed surveys too (oversight) | same | same |
+
+Every cell is subject to the five-respondent threshold, and nothing is shown before a
+survey opens. A creator whose assignment ended (revocation included) falls back to the
+public rules.
 
 ### CSV import format
 
@@ -287,7 +464,8 @@ diwa.lacson@cmu.edu.ph,Diwa Lacson,FACULTY,COE,,F-0003,ACTIVE
 |---|---|
 | `migrate` | Apply schema migrations (idempotent). |
 | `grant_administrator <email> --reason "..."` | Bootstrap the first administrator (audited, `source: cli`). |
-| `seed_demo_data [--students N] [--faculty N] [--with-accounts --password P]` | Fictional demo colleges and records; with `--with-accounts`, also the `demo.admin`, `demo.creator` and `demo.participant` accounts, a demo organization and eight demo surveys (draft, scheduled, active, closed and removed; student-only, faculty-only, college- and year-level-restricted, multi-question, one with a cover). Surveys are created once and kept on later runs. Refuses production settings. |
-| `retention_cleanup [--dry-run] [--task unverified-accounts\|expired-otps\|audit-events\|inactive-drafts\|all]` | D-013 retention. Idempotent. Never runs automatically. `inactive-drafts` deletes drafts untouched for 12 months, with their covers. |
-| `run_survey_lifecycle [--dry-run] [--loop SECONDS]` | Activates scheduled surveys whose start has passed and closes those whose end has passed. Idempotent and safe to run concurrently. `--loop` is the development scheduler (`docker compose --profile scheduler up -d`). Production scheduling: D-030. |
+| `seed_demo_data [--students N] [--faculty N] [--with-accounts --password P]` | Fictional demo colleges and records; with `--with-accounts`, also the `demo.admin`, `demo.creator` and `demo.participant` accounts, a demo organization and eight demo surveys (draft, scheduled, active, closed and removed; student-only, faculty-only, college- and year-level-restricted, multi-question, one with a cover), plus eight Phase 3 results surveys answered by twelve fictional `demo.respondentNN` accounts that cannot sign in (zero, three, five and nine respondents, revisions, withdrawals, a closed snapshot, moderated public text, private text, different timings and audiences). Surveys and their responses are created once and kept on later runs. Refuses production settings. |
+| `retention_cleanup [--dry-run] [--task unverified-accounts\|expired-otps\|audit-events\|inactive-drafts\|raw-text-responses\|participation-records\|maintenance-runs\|all]` | D-013/D-026 retention. Idempotent, audited, never automatic at startup. `inactive-drafts` deletes drafts untouched for 12 months with their covers, **except drafts cancelled by revocation (D-034)**. `raw-text-responses` and `participation-records` act 30 days after a survey's end. A full run also reports (never deletes) archive-expired surveys and kept D-034 drafts. Shares the maintenance advisory lock. |
+| `run_survey_lifecycle [--dry-run] [--loop SECONDS]` | Activates scheduled surveys whose start has passed and closes those whose end has passed (freezing their snapshot). Idempotent and safe to run concurrently. |
+| `run_maintenance [--dry-run] [--task lifecycle\|retention\|all] [--force] [--loop SECONDS]` | D-030 scheduled maintenance: lifecycle on every run, retention when the last real run is older than `UNIVOX_MAINTENANCE_RETENTION_INTERVAL_SECONDS` (1 day). Each task runs under a PostgreSQL advisory lock (overlapping runs skip) and is logged in `MaintenanceRun`. Exit code 1 when a task failed. The Compose `scheduler` profile runs it with `--loop 60`. |
 | `spectacular --validate --file openapi.yml` | Export the OpenAPI schema. |

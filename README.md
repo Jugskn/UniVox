@@ -8,11 +8,13 @@ An ITSD 85 project for a single university. The work goes backend first, then fr
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Requirements, architecture and decisions | Done (`docs/DECISIONS.md`) |
-| 1 | Backend foundation: accounts/OTP, memberships, roles, audit, organizations, privacy | Accepted for progression |
-| **2** | **Surveys: authoring, questions, covers, publication and lifecycle, discovery, eligibility, admin oversight** | **Implemented and verified; awaiting owner review** (`docs/CHECKLIST.md`, `docs/PHASE2_EVIDENCE.md`) |
-| 3–7 | Responses/results and push, AI analysis, frontend, integration, deployment | Not started |
+| 1 | Backend foundation: accounts/OTP, memberships, roles, audit, organizations, privacy | Accepted |
+| 2 | Surveys: authoring, questions, covers, publication and lifecycle, discovery, eligibility, admin oversight | Accepted |
+| **3** | **Participation, anonymous responses, privacy-preserving results, text moderation, real-time updates, scheduled maintenance** | **Implemented and verified; owner acceptance pending** (`docs/CHECKLIST.md`, `docs/PHASE3_EVIDENCE.md`) |
+| 4–7 | AI analysis, frontend, integration, deployment | Not started |
 
-Stack: Python 3.13, Django 5.2 LTS, Django REST Framework, PostgreSQL 17, Docker Compose.
+Stack: Python 3.13, Django 5.2 LTS, Django REST Framework, Django Channels (Daphne),
+PostgreSQL 17, Redis 8, Docker Compose.
 Frontend (Phase 5): React + TypeScript + Tailwind CSS.
 
 ## Repository layout
@@ -26,9 +28,13 @@ backend/            Django project (config/ settings, apps/ domain apps, tests/)
   apps/organizations accreditation requests, organizations, creator assignments
   apps/privacy      retention policy and cleanup, account withdrawal, participation guard
   apps/surveys      surveys, questions, covers, lifecycle, discovery, eligibility, removal
+  apps/responses    guards, submissions, answers, aggregation and suppression, results
+                    access, text screening and moderation, response retention, demo data
+  apps/realtime     WebSocket consumer, origin check, data-free notifications
+  apps/maintenance  scheduled maintenance runner, advisory locks, run log
 design-references/  univox-interface.png (the only visual reference, for Phase 5)
 docs/               DECISIONS.md, CHECKLIST.md, API.md, CI.md, PHASE1_EVIDENCE.md,
-                    PHASE2_EVIDENCE.md
+                    PHASE2_EVIDENCE.md, PHASE3_EVIDENCE.md
 scripts/ci/         repository hygiene check
 .github/workflows/  ci.yml (self-hosted runner; not active until a repo exists)
 ```
@@ -44,7 +50,7 @@ cd D:\Development\UniVox
 # 1. Optional: local overrides. The defaults in docker-compose.yml are dev-only placeholders.
 Copy-Item .env.example .env      # then edit .env; never commit it
 
-# 2. Build and start PostgreSQL 17, run migrations once, start the API
+# 2. Build and start PostgreSQL 17 and Redis 8, run migrations once, start the API
 docker compose up -d --build --wait
 
 # 3. Check it is healthy
@@ -60,8 +66,10 @@ Open the API docs at <http://127.0.0.1:8000/api/v1/schema/docs/>.
 The demo accounts are `demo.admin@cmu.edu.ph` (Administrator), `demo.creator@cmu.edu.ph`
 (creator for "UniVox Demo Society") and `demo.participant@cmu.edu.ph`. All demo names are
 fictional. The same command adds eight synthetic demo surveys, one in each lifecycle
-state, including restricted ones and one with a generated cover. Running it again keeps
-existing surveys. It resets the demo accounts' passwords to the one you pass.
+state, including restricted ones and one with a generated cover, and eight Phase 3
+"Results demo" surveys answered by twelve fictional respondents (`demo.respondent01` to
+`12`, which cannot sign in). Running it again keeps existing surveys and their responses.
+It resets the three demo accounts' passwords to the one you pass.
 
 ### Bootstrap a real administrator instead
 
@@ -148,19 +156,86 @@ the demo participant is a year-3 student of CAS, so the engineering capstone sur
 `POST $base/admin/surveys/{id}/remove/` with `{"reason_category": "OTHER", "note": "..."}`
 removes one.
 
-### Scheduled transitions (development)
+### Try participation and results (Phase 3)
 
-Scheduled starts and ends are applied by an explicit, idempotent command. Run it by hand, or
-start the opt-in scheduler service, which runs it every 60 seconds:
+Seed the demo data first (step 4 above). This signs in as the demo participant (a year-3
+CAS student), answers the "Campus life check-in" survey, and reads its results:
 
 ```powershell
-docker compose exec api python manage.py run_survey_lifecycle --dry-run
-docker compose exec api python manage.py run_survey_lifecycle
-docker compose --profile scheduler up -d        # background scheduler (stop: docker compose --profile scheduler stop scheduler)
+$base = "http://127.0.0.1:8000/api/v1"
+$p = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+$csrf = (Invoke-RestMethod "$base/auth/csrf" -WebSession $p).csrf_token
+$login = @{ email = "demo.participant@cmu.edu.ph"; password = "Choose-A-Demo-Passw0rd" } | ConvertTo-Json
+Invoke-RestMethod "$base/auth/login" -Method Post -Body $login -ContentType "application/json" -Headers @{ "X-CSRFToken" = $csrf } -WebSession $p | Out-Null
+function New-CsrfHeader { @{ "X-CSRFToken" = (Invoke-RestMethod "$base/auth/csrf" -WebSession $p).csrf_token } }
+
+# 1. Find the survey and its questions
+$card = (Invoke-RestMethod "$base/surveys/?search=campus%20life" -WebSession $p).results[0]
+$survey = Invoke-RestMethod "$base/surveys/$($card.id)/" -WebSession $p
+$q = $survey.questions
+
+# 2. Submit: one option, one or more options, a rating, a short text (the long text is optional)
+$answers = @{ answers = @(
+  @{ question = $q[0].id; selected_options = @($q[0].options[0].id) },
+  @{ question = $q[1].id; selected_options = @($q[1].options[0].id) },
+  @{ question = $q[2].id; rating = 4 },
+  @{ question = $q[3].id; text = "Hopeful" }
+) } | ConvertTo-Json -Depth 5
+Invoke-RestMethod "$base/surveys/$($card.id)/response/" -Method Post -Body $answers -ContentType "application/json" -Headers (New-CsrfHeader) -WebSession $p
+
+# 3. A second submit is refused (409 already_submitted)
+try { Invoke-RestMethod "$base/surveys/$($card.id)/response/" -Method Post -Body $answers -ContentType "application/json" -Headers (New-CsrfHeader) -WebSession $p } catch { $_.ErrorDetails.Message }
+
+# 4. Your status, then the results (withheld until five people have answered)
+Invoke-RestMethod "$base/surveys/$($card.id)/participation/" -WebSession $p
+(Invoke-RestMethod "$base/surveys/$($card.id)/results/").respondents
+
+# 5. A survey with results already above the threshold (fictional respondents)
+$five = (Invoke-RestMethod "$base/surveys/?search=exactly%20five").results[0]
+(Invoke-RestMethod "$base/surveys/$($five.id)/results/").questions | Select-Object prompt, suppressed, answered
+
+# 6. Withdraw your response (final: you cannot answer this survey again)
+$confirm = @{ confirm = "WITHDRAW" } | ConvertTo-Json
+Invoke-RestMethod "$base/surveys/$($card.id)/response/withdraw/" -Method Post -Body $confirm -ContentType "application/json" -Headers (New-CsrfHeader) -WebSession $p
+```
+
+As `demo.creator@cmu.edu.ph`, `GET $base/creator/surveys/{id}/results/` shows the oversight
+view of the organization's surveys (still withheld below five). As `demo.admin@cmu.edu.ph`,
+`GET $base/admin/text-moderation/?status=PENDING` lists the moderation queue of the
+"moderated public comments" demo, and `GET $base/admin/surveys/{id}/participation/` the
+privacy-safe statistics. Live notifications: open
+`ws://127.0.0.1:8000/ws/v1/surveys/{id}/results/` from an allowed origin (by default
+`http://localhost:5173`); see `docs/API.md`, *Push updates*.
+
+### Redis
+
+Redis 8 runs in Compose (`redis` service, no host port, no persistence). It carries the
+WebSocket channel layer and the shared throttle counters. If it stops, the REST API keeps
+working: throttles fall back to per-process memory, notifications pause, and
+`/api/v1/health/ready` reports `"redis": "down"` while staying 200. Check it with:
+
+```powershell
+docker compose exec redis redis-cli ping
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/health/ready
+```
+
+### Scheduled maintenance (D-030)
+
+Lifecycle transitions and retention run through explicit, idempotent commands. Run them
+by hand, or start the opt-in scheduler worker (lifecycle every minute, retention once a
+day, each under a PostgreSQL advisory lock so overlapping runs skip):
+
+```powershell
+docker compose exec api python manage.py run_maintenance --dry-run
+docker compose exec api python manage.py run_maintenance
+docker compose exec api python manage.py run_survey_lifecycle            # lifecycle only
+docker compose exec api python manage.py retention_cleanup --dry-run     # retention only
+docker compose --profile scheduler up -d        # background worker (stop: docker compose --profile scheduler stop scheduler)
 ```
 
 Reads never depend on it: the API derives each survey's effective state from its start and
-end times. Production scheduling is decided in Phase 7 (D-030).
+end times. In production any cron-compatible scheduler can run `run_maintenance` every
+minute (D-030); the host is still open. Outcomes: `GET /api/v1/admin/maintenance-runs/`.
 
 ### Cover images
 
@@ -218,20 +293,36 @@ weak, placeholder or reused keys, or with an empty or wildcard `DJANGO_ALLOWED_H
 |---|---|
 | `DJANGO_SECRET_KEY` | Django signing key. Required. |
 | `UNIVOX_OTP_HASH_KEY` | HMAC key for stored OTP codes. Required. |
-| `UNIVOX_PARTICIPATION_GUARD_KEY` | HMAC key for the participation guard (D-012). Required and long-lived: rotating it breaks matching of earlier guards. |
+| `UNIVOX_PARTICIPATION_GUARD_KEY` | HMAC key for the participation guards (D-012). Required and long-lived: rotate only with `UNIVOX_PARTICIPATION_GUARD_KEY_PREVIOUS` set (see D-012 defaults). |
+| `UNIVOX_RESPONDENT_KEY_SECRET` | Separate HMAC secret for the survey-specific respondent keys (Phase 3). Required; rotate only with `UNIVOX_RESPONDENT_KEY_SECRET_PREVIOUS`. |
+| `REDIS_URL` | Redis for the WebSocket channel layer and the shared throttle cache (D-022). Compose sets `redis://redis:6379/0`. Unset: per-process memory (one process only). |
+| `UNIVOX_WEBSOCKET_ALLOWED_ORIGINS` | Browser origins allowed to open WebSockets (default: `CSRF_TRUSTED_ORIGINS`). |
+| `UNIVOX_RESULTS_MIN_RESPONDENTS`, `UNIVOX_RESULTS_NOTIFY_COALESCE_SECONDS` | Privacy threshold (5; may be raised, never lowered) and push coalescing (2 s). |
+| `UNIVOX_THROTTLE_RESPONSES_USER`, `UNIVOX_THROTTLE_RESPONSES_IP` | Submission throttles (60/hour per account, 300/hour per IP). |
+| `UNIVOX_REDIS_SOCKET_TIMEOUT_SECONDS`, `UNIVOX_REDIS_RETRY_SECONDS` | Redis connect timeout (1 s) and circuit-breaker pause after a failure (30 s). |
+| `UNIVOX_MAINTENANCE_RETENTION_INTERVAL_SECONDS` | How often `run_maintenance` runs retention (1 day). |
 | `DATABASE_URL` | PostgreSQL URL (Compose builds it from `POSTGRES_*`). |
 | `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `CSRF_TRUSTED_ORIGINS` | Explicit comma-separated allow-lists. |
 | `UNIVOX_RETENTION_*`, `UNIVOX_OTP_*`, `UNIVOX_THROTTLE_*`, `UNIVOX_CSV_IMPORT_*` | Policy knobs. Defaults follow D-013 and `docs/API.md`. |
 | `UNIVOX_NUM_PROXIES` | Trusted reverse proxies in front of the API (for client IPs). |
 | `UNIVOX_MAX_REQUEST_BYTES` | Request body cap, enforced before parsing (default about 2 MiB). |
 
-## Known limitations (Phases 1 and 2)
+## Known limitations (Phases 1 to 3)
 
-- **Throttle counters live in per-process memory.** That is correct for the single dev
-  process. With several production workers or instances, each keeps its own count, so the
-  effective limits multiply. A shared cache is needed before production. A free option
-  (a PostgreSQL cache table, or Redis) is chosen together with the push transport (D-022).
-  OTP attempt and send limits are stored in the database, so they are **not** affected.
+- **Redis is a single local container.** Throttles and the channel layer are shared across
+  processes only while it is up; during an outage throttles are per process again and push
+  notifications pause (REST still works). Production Redis is not provisioned (Phase 7);
+  `check --deploy` reports `univox.I002` when `REDIS_URL` is missing. OTP attempt and send
+  limits live in PostgreSQL and are unaffected.
+- **Live results are best effort.** Notifications carry no data and are dropped if Redis is
+  unavailable; clients refetch on reconnect. Render's free tier may sleep, which drops
+  sockets; uninterrupted real-time updates are not promised (CLAUDE.md).
+- **The privacy threshold is a minimum safeguard.** Five respondents per survey and per
+  question; no cell-level suppression; live results can reveal how the counts changed
+  between two refreshes. See `docs/PHASE3_EVIDENCE.md`, risks.
+- **Text screening is deterministic and incomplete.** It flags common identifiers in
+  English, Filipino and Cebuano; a moderator still decides, and approval never claims
+  anonymity.
 - Real OTP email delivery is not implemented: development uses file-based mock email.
   The production provider is pending (D-020).
 - The CI workflow exists but has never run on GitHub: there is no repository or runner yet.
@@ -239,8 +330,7 @@ weak, placeholder or reused keys, or with an empty or wildcard `DJANGO_ALLOWED_H
 - The `health/*` and `auth/*` routes have no trailing slash; router resources do.
 - Cover images use local storage. Render's filesystem is ephemeral, so an object-storage
   backend must be chosen before production (`check --deploy` reports `univox.I001`).
-- Scheduled survey transitions need `run_survey_lifecycle` to run periodically. In
-  development that is manual or the `scheduler` profile; production is D-030. Until it
-  runs, the stored state lags, though every read already shows the effective state.
-- Survey responses, results, small-group suppression and push updates are Phase 3.
+- Scheduled work needs `run_maintenance` to run periodically: manual or the `scheduler`
+  profile in development; a cron-compatible scheduler in production (D-030, host open).
+  Until it runs, stored states lag, though every read already shows the effective state.
 - Free-tier hosting limits (Render sleep, and so on) apply from Phase 7; see `CLAUDE.md`.
