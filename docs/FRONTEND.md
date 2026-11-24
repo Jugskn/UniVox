@@ -79,6 +79,42 @@ frontend/
    "Live updates unavailable — Reconnect". `online` and returning to the tab retry at once.
    Liveness uses the documented `ping`/`pong` (25 s, 10 s timeout).
 9. Unmount, navigation and identity change close the socket (code 1000).
+10. **No avoidable requests (M4.20).** `resultsKnownDenial(survey, viewer)`
+    (`features/results/access.ts`) uses only list fields (`results.timing/audience`,
+    `viewer_eligibility`, `viewer_participation`) to recognise results the API is certain to
+    refuse. Carousel cards and the survey page then make **no REST request and open no
+    socket**, and show the explanation the refusal would carry. It never grants access and is
+    never applied to creators or administrators (oversight depends on organization
+    assignment); every other case is decided by the API as before.
+11. **No connection churn.** The socket starts after a short delay (350 ms on carousel
+    cards, 150 ms on the survey page), so paging quickly or React Strict Mode's
+    mount/unmount/mount never opens a connection. A socket still CONNECTING when stopped is
+    not `close()`d (which makes browsers log "WebSocket is closed before the connection is
+    established"); it is detached and closes itself as soon as it opens.
+
+### Expected browser messages
+
+- `GET /api/v1/auth/me` → 401 for a visitor who is not signed in: the app's session probe.
+  The browser always logs a failed request; the app handles it.
+- Dev only: React Router's "No `HydrateFallback` element provided" (Vite terminal) and the
+  React DevTools hint. Neither appears in a production build.
+- A 403 `results_not_available` is now only seen where the client cannot know in advance
+  (e.g. a creator opening a survey of another organization). The API contract is unchanged.
+
+## Creator preview (M4.21)
+
+`features/creator/PreviewQuestionnaire.tsx` runs the participant's `QuestionField` and
+`answers.ts` validation (one question at a time, required/optional rules, review). It is
+labelled **Preview mode** in an amber note and a PREVIEW chip, ends with "Preview complete"
+and has no submit call, idempotency key, storage or participation record: the only request
+is the existing read-only `GET /creator/surveys/{id}/preview/`.
+
+## Covers
+
+`SurveyCover` shows the access-checked uploaded image, or one of three branded gradient
+fallbacks (dotted grid, brand mark; stable per survey id). The demo seed cover is now an
+illustrated image; before, it was a plain gradient, which is why "Campus life check-in"
+looked empty.
 
 ## Privacy-sensitive rendering
 

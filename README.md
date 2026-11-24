@@ -416,10 +416,19 @@ The end-to-end tests change data, so they use a separate Compose project, `univo
 ```powershell
 cd D:\Development\UniVox\frontend
 npx playwright install chromium      # first time only (downloads the test browser)
-npm run e2e                          # resets univox-e2e, starts it, runs 12 tests
+npm run e2e                          # resets univox-e2e, starts it, runs the suite
 # When finished, remove the isolated stack and its volume (only the e2e project):
 cd ..
 docker compose -p univox-e2e -f docker-compose.yml -f docker-compose.e2e.yml down -v
+```
+
+**Warning:** `npm run e2e` wipes `univox-e2e`. If you keep acceptance data there, run the suite
+in a second isolated project instead (ports, folder and project name are all configurable):
+
+```powershell
+$env:E2E_PROJECT="univox-e2e-r4"; $env:UNIVOX_E2E_API_PORT="8200"; $env:UNIVOX_E2E_DB_PORT="55434"
+$env:UNIVOX_E2E_FRONTEND_PORT="5175"; $env:UNIVOX_E2E_DATA="e2e-r4"
+npm run e2e
 ```
 
 ## Owner acceptance walkthrough (Phase 4)

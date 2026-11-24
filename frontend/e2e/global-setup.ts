@@ -1,13 +1,17 @@
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 
-/** The only Compose project these tests may ever reset. Never the development stack. */
-export const E2E_PROJECT = "univox-e2e";
+/**
+ * The only Compose project these tests may ever reset: "univox-e2e" by default, or another
+ * "univox-e2e-*" project (E2E_PROJECT) with its own ports and media folder, so a second suite
+ * run never touches the first one's data. Never the development stack.
+ */
+export const E2E_PROJECT = process.env.E2E_PROJECT ?? "univox-e2e";
 export const E2E_PASSWORD = "E2e-Demo-Passw0rd!";
 const ROOT = resolve(import.meta.dirname, "..", "..");
 
 export function compose(...args: string[]): string {
-  if (E2E_PROJECT !== "univox-e2e") throw new Error("Refusing to touch a non-e2e project.");
+  if (!/^univox-e2e(-[a-z0-9]+)?$/.test(E2E_PROJECT)) throw new Error("Refusing to touch a non-e2e project.");
   return execFileSync(
     "docker",
     ["compose", "-p", E2E_PROJECT, "-f", "docker-compose.yml", "-f", "docker-compose.e2e.yml", ...args],

@@ -301,6 +301,9 @@ and 404; no membership data or creator identity in responses; bounded query coun
 > revision, health and Git integrity. The release-specific WebSocket notice (4→5) was **not
 > independently observed**: the owner's socket had disconnected before the fifth
 > submission. That scenario was carried into Phase 4 browser testing (M4.11, passed).
+> **Resolved (owner-reported, 2026-11-24):** the owner observed release at five
+> respondents and automatic suppression after a withdrawal, through independent browser
+> sessions.
 
 ## M3.0 — Baseline verification and decisions `[x]`
 - [x] Git clean on `main` at `b6cd290`; Docker stack healthy; no uncommitted work.
@@ -537,6 +540,15 @@ suite, Ruff, migration check, OpenAPI and E2E (46/46) pass; owner acceptance pen
 - [x] 12 Playwright tests (desktop + mobile) against the real backend in the isolated
       `univox-e2e` project, reset per run; backend 995 passed, 96% coverage; Ruff,
       migrations and OpenAPI clean.
+
+## M4.20–M4.22 — Phase 4 refinement (2026-11-24) `[~]`
+- [x] M4.20 console issues: known-denied results are not requested; socket connect delay;
+      no close() of a connecting socket (see `docs/PHASE4_EVIDENCE.md` §9).
+- [x] M4.21 interactive creator preview; branded cover fallbacks; mobile carousel width;
+      full organization names; equal-height Browse tiles.
+- [x] M4.22 verification: tests added; isolated `univox-e2e-r4` project for browser runs.
+- [ ] Owner verification of the refinements. **Phase 4 stays "awaiting final owner
+      acceptance".**
 
 ## M4.19 — Documentation and acceptance preparation `[~]`
 - [x] README (run, walkthrough), `docs/FRONTEND.md`, `docs/API.md`, `docs/DECISIONS.md`

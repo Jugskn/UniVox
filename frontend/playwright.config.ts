@@ -6,6 +6,8 @@ import { defineConfig, devices } from "@playwright/test";
  * that project. The frontend under test runs on http://localhost:5174 and proxies to it.
  * Set E2E_SKIP_RESET=1 to reuse the current e2e data.
  */
+const FRONTEND_PORT = process.env.UNIVOX_E2E_FRONTEND_PORT ?? "5174";
+
 export default defineConfig({
   testDir: "./e2e",
   testMatch: /.*\.spec\.ts/,
@@ -17,7 +19,7 @@ export default defineConfig({
   reporter: [["list"], ["html", { open: "never" }]],
   globalSetup: "./e2e/global-setup.ts",
   use: {
-    baseURL: "http://localhost:5174",
+    baseURL: `http://localhost:${FRONTEND_PORT}`,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
@@ -31,9 +33,12 @@ export default defineConfig({
   ],
   webServer: {
     command: "npx vite --strictPort",
-    url: "http://localhost:5174",
+    url: `http://localhost:${FRONTEND_PORT}`,
     reuseExistingServer: true,
-    env: { UNIVOX_DEV_API_TARGET: "http://127.0.0.1:8100", UNIVOX_DEV_PORT: "5174" },
+    env: {
+      UNIVOX_DEV_API_TARGET: `http://127.0.0.1:${process.env.UNIVOX_E2E_API_PORT ?? "8100"}`,
+      UNIVOX_DEV_PORT: FRONTEND_PORT,
+    },
     timeout: 60_000,
   },
 });

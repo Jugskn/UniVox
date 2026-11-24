@@ -9,7 +9,8 @@ export const PARTICIPANT = "demo.participant@cmu.edu.ph";
 export const CREATOR = "demo.creator@cmu.edu.ph";
 export const ADMIN = "demo.admin@cmu.edu.ph";
 export const PASSWORD = E2E_PASSWORD;
-const API = "http://localhost:5174/api/v1";
+const ORIGIN = `http://localhost:${process.env.UNIVOX_E2E_FRONTEND_PORT ?? "5174"}`;
+const API = `${ORIGIN}/api/v1`;
 
 /** Signs in through the UI (exercises the real login form, CSRF and session cookie). */
 export async function loginUi(page: Page, email: string, password = PASSWORD) {
@@ -27,7 +28,7 @@ export async function loginApi(context: BrowserContext, email: string, password 
   const token = (await context.cookies()).find((c) => c.name === "csrftoken")?.value ?? "";
   const res = await req.post(`${API}/auth/login`, {
     data: { email, password },
-    headers: { "X-CSRFToken": token, Origin: "http://localhost:5174" },
+    headers: { "X-CSRFToken": token, Origin: ORIGIN },
   });
   expect(res.status()).toBe(200);
 }
@@ -70,7 +71,13 @@ export async function answerQuestionnaire(page: Page, rating = "4") {
 
 /** Latest mocked OTP for `email` from the e2e mail folder (file-based email backend). */
 export function latestOtp(email: string): string {
-  const dir = resolve(import.meta.dirname, "..", "..", "docker-data", "e2e-mail");
+  const dir = resolve(
+    import.meta.dirname,
+    "..",
+    "..",
+    "docker-data",
+    `${process.env.UNIVOX_E2E_DATA ?? "e2e"}-mail`,
+  );
   const files = readdirSync(dir)
     .map((f) => join(dir, f))
     .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);

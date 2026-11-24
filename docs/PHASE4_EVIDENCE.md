@@ -125,7 +125,7 @@ to Colleges. Not pixel-perfect and not claimed to be.
 - CSRF on every unsafe call; no wildcard origins; WebSocket uses the session cookie and the
   allowed Origin through the same-origin proxy.
 
-## 8. Limitations
+## 8. Limitations (see also §9)
 
 - Owner acceptance of Phase 4 is pending; nothing here claims it.
 - E2E tests run locally, not yet in CI (need the stack and browsers; Phase 7).
@@ -135,3 +135,98 @@ to Colleges. Not pixel-perfect and not claimed to be.
 - Render's free tier may sleep and drop sockets (unchanged, CLAUDE.md).
 - No assistive-technology session (screen reader) was performed; accessibility rests on
   semantics, lint rules, keyboard tests and manual review.
+
+## 9. Refinement round (M4.20–M4.22)
+
+Status: **Phase 4 is still awaiting final owner acceptance.** Nothing below is owner-accepted.
+
+### 9.1 Owner-reported acceptance (not independently re-run by the assistant)
+
+The owner manually verified public, participant, creator and administrator workflows:
+survey creation, all five question types, cover upload, publication, closure, revision and
+administrative removal. The owner also observed results release at five respondents and
+automatic suppression after a withdrawal through independent browser sessions. This
+resolves the earlier Phase 3 qualification (release notice 4→5 not independently observed).
+Mobile homepage was inspected at 390 × 844 by the owner.
+
+### 9.2 Confirmed causes of the console messages (Chrome, localhost:5174)
+
+1. **HTTP 403 from `client.ts`** — each carousel card mounts `useLiveResults`, which
+   requests `GET /surveys/{id}/results/`. "Library hours preference" is
+   `AFTER_PARTICIPATION` and "Engineering capstone readiness" has a restricted
+   audience/eligibility, so the API correctly answered 403 `results_not_available`
+   (`details.reason`: `after_participation` / `audience_restricted`). Behaviour was correct
+   but the requests were avoidable: the survey list already carries `results.timing`,
+   `results.audience`, `viewer_eligibility` and `viewer_participation`. No retry occurred
+   (react-query does not retry 4xx; the hook does not retry), so this was one request per
+   card view, not a loop.
+2. **"WebSocket is closed before the connection is established"** — the carousel reuses one
+   card component and only changes `survey.id`, so the hook's effect stopped the previous
+   socket while it was still CONNECTING whenever the user paged quickly (and React Strict
+   Mode's dev mount/unmount/mount does the same). Calling `close()` on a CONNECTING socket
+   makes the browser print that warning. It was harmless to behaviour, and was churn.
+
+### 9.3 Fixes
+
+- `resultsKnownDenial` (new, mirrors `results_access`): known-denied cards and survey pages
+  do no REST/WebSocket work and show the same explanation. Not applied to creators or
+  administrators. **Backend authorization is unchanged**; the API still refuses (browser test
+  "the API still refuses withheld results").
+- `connectDelayMs` (350 ms cards / 150 ms page) so passed cards never connect; and
+  `ResultsSocket` detaches and self-closes a CONNECTING socket instead of `close()`.
+  Reconnect/backoff, session isolation, clear-before-refetch, stale-response guard and
+  privacy suppression are untouched (existing tests pass; the realtime browser test still
+  passes). React Strict Mode stays on; no console output is suppressed.
+- Campus life check-in cover: the uploaded demo image itself was a plain two-tone gradient
+  (`apps/surveys/demo.py`), so it was working as designed; the seed now draws an
+  illustrated cover. Valid uploads render (browser test reads `naturalWidth`); fallbacks are
+  branded (3 variants, stable per survey).
+- Mobile carousel: arrows overlay the cover, so the card is full width (≥ 340 px at 390).
+  Full organization names wrap. Smaller laptop heights: cover 176/208/192/224 px by
+  breakpoint. Browse and My Responses tiles stretch to equal height per row.
+- Creator "Preview": interactive, see `docs/FRONTEND.md`.
+- Mobile management screens: no overflow at 320 and 390 for visitor, participant, creator
+  and administrator key screens (browser test).
+
+### 9.4 Regression tests added
+
+- Vitest: `access.test.ts` (6), `useLiveResults` known-denial and connect-delay (2),
+  `ResultsSocket` connecting-close (2), `PreviewQuestionnaire` (2, all five types, no fetch,
+  no web storage), `SurveyCover` (3).
+- Playwright `e2e/refinements.spec.ts` (7): no 403 and no WebSocket warning while paging the
+  whole carousel as visitor and participant; API still 403; no request on a known-withheld
+  page; preview makes no write request; 320/390 overflow; mobile card width.
+
+### 9.5 Results
+
+Frontend unit/component: **94 passed** (was 79). Playwright desktop **17 passed**, mobile
+**2 passed** (isolated project). Type check, ESLint, Prettier: clean. Backend and audit
+results: see §9.6. Screenshots: `docs/screenshots/phase4-refine/` (desktop and 390 px home,
+Browse, creator dashboard and list).
+
+### 9.6 Environment safety
+
+The owner's `univox` (5173/8000) and `univox-e2e` (5174/8100) projects and volumes were not
+reset, deleted or written. Browser runs used a new project `univox-e2e-r4` (API 8200, DB
+55434, frontend 5175, `docker-data/e2e-r4-*`). `docker-compose.e2e.yml` and the Playwright
+files now take `E2E_PROJECT`, `UNIVOX_E2E_API_PORT`, `UNIVOX_E2E_DB_PORT`,
+`UNIVOX_E2E_FRONTEND_PORT`, `UNIVOX_E2E_DATA`; the reset guard accepts only `univox-e2e` or
+`univox-e2e-<suffix>`. **Plain `npm run e2e` still resets `univox-e2e`, i.e. the owner's
+acceptance data: set `E2E_PROJECT` and the ports first (or `E2E_SKIP_RESET=1`).**
+
+### 9.7 Remaining limitations
+
+- Creators opening another organization's survey can still see one 403 (client cannot know).
+- Visitors always see the `auth/me` 401 in the console.
+- The already-seeded owner databases keep their old plain-gradient cover until reseeded
+  (not done: it would reset accounts). Uploading any image replaces it.
+- No screen-reader session; no pixel-level comparison with the reference was claimed.
+
+### 9.8 Owner verification steps (PowerShell, `D:\Development\UniVox\frontend`)
+
+1. Refresh the app (the 5174 Vite server hot-reloads), open the Chrome console, load `/` and
+   page through all cards: no 403 and no "WebSocket is closed" message.
+2. Creator → a survey → **Preview**: answer all five types, see required-field blocking,
+   review, finish; confirm no new response appears in results or My Responses.
+3. Check `/`, `/browse` and creator/admin screens at 390 and 320 px (DevTools device mode).
+4. Optional: `npm test`, `npm run lint`, `npm run typecheck`.

@@ -9,11 +9,11 @@
 services:
   api:
     ports: !override
-      - "127.0.0.1:8100:8000"
+      - "127.0.0.1:${UNIVOX_E2E_API_PORT:-8100}:8000"
     environment:
-      CSRF_TRUSTED_ORIGINS: http://localhost:5174
-      CORS_ALLOWED_ORIGINS: http://localhost:5174
-      UNIVOX_WEBSOCKET_ALLOWED_ORIGINS: http://localhost:5174
+      CSRF_TRUSTED_ORIGINS: http://localhost:${UNIVOX_E2E_FRONTEND_PORT:-5174}
+      CORS_ALLOWED_ORIGINS: http://localhost:${UNIVOX_E2E_FRONTEND_PORT:-5174}
+      UNIVOX_WEBSOCKET_ALLOWED_ORIGINS: http://localhost:${UNIVOX_E2E_FRONTEND_PORT:-5174}
       # The suite signs in many times within minutes; production limits stay unchanged.
       UNIVOX_THROTTLE_AUTH_IP: 10000/hour
       UNIVOX_THROTTLE_LOGIN_IP: 10000/hour
@@ -25,8 +25,8 @@ services:
       UNIVOX_RESULTS_NOTIFY_COALESCE_SECONDS: "0"
     volumes: !override
       - ./backend:/app
-      - ./docker-data/e2e-mail:/app/var/mail
-      - ./docker-data/e2e-media:/app/var/media
+      - ./docker-data/${UNIVOX_E2E_DATA:-e2e}-mail:/app/var/mail
+      - ./docker-data/${UNIVOX_E2E_DATA:-e2e}-media:/app/var/media
   db:
     ports: !override
-      - "127.0.0.1:55433:5432"
+      - "127.0.0.1:${UNIVOX_E2E_DB_PORT:-55433}:5432"
