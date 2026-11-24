@@ -163,4 +163,12 @@ class Command(BaseCommand):
 
                 added = seed_demo_surveys(organization=organization, creator=creator, admin=admin)
                 self.stdout.write(f"Demo surveys created: {added} (existing ones kept).")
+            if apps.is_installed("apps.responses"):
+                from apps.responses.demo import seed_demo_responses
+
+                built = seed_demo_responses(organization=organization, creator=creator, admin=admin)
+                self.stdout.write(
+                    f"Demo results surveys created: {built} (existing ones and their "
+                    "responses kept)."
+                )
         self.stdout.write(f"Demo accounts ready: {', '.join(DEMO_ACCOUNTS.values())}")

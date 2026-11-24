@@ -24,4 +24,6 @@ ENV DJANGO_SETTINGS_MODULE=config.settings.prod
 COPY --chown=app:app . /app
 USER app
 EXPOSE 8000
-CMD ["sh", "-c", "gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers ${WEB_CONCURRENCY:-2} --access-logfile -"]
+# Daphne serves HTTP and WebSockets (D-022). Scale with more instances behind the proxy;
+# they share state through Redis (REDIS_URL).
+CMD ["sh", "-c", "daphne --bind 0.0.0.0 --port ${PORT:-8000} --access-log - config.asgi:application"]

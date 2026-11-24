@@ -24,6 +24,7 @@ from .models import (
     CHOICE_TYPES,
     LONG_TEXT_LIMITS,
     PUBLISHED_STATUSES,
+    REVOCATION_CANCELLATION_REASON,
     SHORT_TEXT_LIMITS,
     CloseKind,
     Question,
@@ -36,6 +37,7 @@ from .models import (
     SurveyRemoval,
     SurveyStatus,
 )
+from .signals import survey_transitioned
 
 # Fields that may change after publication (non-substantive), per state.
 POST_PUBLICATION_EDITABLE = {
@@ -58,6 +60,11 @@ class InvalidTransition(ConflictError):
 class SurveyNotReady(BusinessRuleError):
     default_detail = "The survey is not ready to publish."
     default_code = "survey_not_ready"
+
+
+def _transitioned(survey: Survey, previous: str) -> None:
+    """Tell Phase 3 receivers about a persisted state change (inside the transaction)."""
+    survey_transitioned.send(sender=Survey, survey=survey, previous=previous, current=survey.status)
 
 
 def _limits() -> dict:
@@ -560,6 +567,7 @@ def publish(*, actor, survey_id, http_request=None) -> Survey:
         if not check.ready:
             raise SurveyNotReady(error_details={"issues": check.issues})
         survey.published_at = now
+        previous = survey.status
         if survey.starts_at and survey.starts_at > now:
             survey.status = SurveyStatus.SCHEDULED
             mode = "scheduled"
@@ -569,6 +577,7 @@ def publish(*, actor, survey_id, http_request=None) -> Survey:
             survey.activated_at = now
             mode = "immediate"
         survey.save()
+        _transitioned(survey, previous)
         record_event(
             Actions.SURVEY_PUBLISHED,
             actor=actor,
@@ -595,6 +604,7 @@ def unschedule(*, actor, survey_id, http_request=None) -> Survey:
         survey.status = SurveyStatus.DRAFT
         survey.published_at = None
         survey.save()
+        _transitioned(survey, SurveyStatus.SCHEDULED)
         record_event(Actions.SURVEY_UNSCHEDULED, actor=actor, target=survey, request=http_request)
     return survey
 
@@ -615,6 +625,7 @@ def close(*, actor, survey_id, http_request=None) -> Survey:
         survey.closed_at = now
         survey.close_kind = CloseKind.MANUAL
         survey.save()
+        _transitioned(survey, SurveyStatus.ACTIVE)
         record_event(
             Actions.SURVEY_CLOSED,
             actor=actor,
@@ -652,6 +663,7 @@ def remove(*, actor, survey_id, reason_category: str, note: str, http_request=No
         survey.status = SurveyStatus.REMOVED
         survey.removed_at = now
         survey.save()
+        _transitioned(survey, before)
         SurveyRemoval.objects.create(
             survey=survey,
             removed_at=now,
@@ -684,6 +696,7 @@ def _apply_due_transitions(survey: Survey, now: datetime, *, source: str = "requ
         survey.status = SurveyStatus.ACTIVE
         survey.activated_at = survey.starts_at
         survey.save()
+        _transitioned(survey, SurveyStatus.SCHEDULED)
         record_event(
             Actions.SURVEY_ACTIVATED,
             target=survey,
@@ -699,6 +712,7 @@ def _apply_due_transitions(survey: Survey, now: datetime, *, source: str = "requ
         survey.closed_at = survey.ends_at
         survey.close_kind = CloseKind.SCHEDULED
         survey.save()
+        _transitioned(survey, SurveyStatus.ACTIVE)
         record_event(
             Actions.SURVEY_CLOSED,
             target=survey,
@@ -706,6 +720,11 @@ def _apply_due_transitions(survey: Survey, now: datetime, *, source: str = "requ
         )
         done.append("closed")
     return done
+
+
+def apply_due_transitions(survey: Survey, now: datetime, *, source: str) -> list:
+    """Public entry point for other apps (Phase 3 submissions). Caller holds the lock."""
+    return _apply_due_transitions(survey, now, source=source)
 
 
 def due_survey_ids(now: datetime) -> tuple[list, list]:
@@ -769,9 +788,25 @@ def handle_organization_revoked(*, organization, actor, http_request=None) -> di
     for survey in surveys:
         _apply_due_transitions(survey, now, source="accreditation_revoked")
         if survey.status == SurveyStatus.SCHEDULED:
+            # D-034: a durable marker with the reason and the original schedule.
+            survey.revocation_cancelled_at = now
+            survey.revocation_cancellation_reason = REVOCATION_CANCELLATION_REASON
+            # History: one entry per cancellation, never overwritten.
+            survey.revocation_cancellations = [
+                *survey.revocation_cancellations,
+                {
+                    "cancelled_at": now.isoformat(),
+                    "reason": REVOCATION_CANCELLATION_REASON,
+                    "organization_id": str(organization.pk),
+                    "published_at": survey.published_at.isoformat(),
+                    "starts_at": survey.starts_at.isoformat() if survey.starts_at else None,
+                    "ends_at": survey.ends_at.isoformat() if survey.ends_at else None,
+                },
+            ]
             survey.status = SurveyStatus.DRAFT
             survey.published_at = None
             survey.save()
+            _transitioned(survey, SurveyStatus.SCHEDULED)
             record_event(
                 Actions.SURVEY_UNSCHEDULED,
                 actor=actor,
@@ -785,6 +820,7 @@ def handle_organization_revoked(*, organization, actor, http_request=None) -> di
             survey.closed_at = now
             survey.close_kind = CloseKind.REVOKED
             survey.save()
+            _transitioned(survey, SurveyStatus.ACTIVE)
             record_event(
                 Actions.SURVEY_CLOSED,
                 actor=actor,

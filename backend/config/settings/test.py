@@ -14,3 +14,8 @@ REST_FRAMEWORK = {
         key: "10000/hour" for key in REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
     },
 }
+# Tests never need a real Redis: memory cache and channel layer. Redis failures are
+# simulated in tests/test_realtime.py.
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
+UNIVOX_RESULTS = {"MIN_RESPONDENTS": 5, "NOTIFY_COALESCE_SECONDS": 0.0}

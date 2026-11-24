@@ -8,6 +8,7 @@ from .base import (
     SECRET_KEY,
     UNIVOX_OTP_HASH_KEY,
     UNIVOX_PARTICIPATION_GUARD_KEY,
+    UNIVOX_RESPONDENT_KEY_SECRET,
     env_bool,
     env_int,
 )
@@ -22,13 +23,16 @@ def _require_strong(name: str, value: str, min_length: int) -> None:
     weak_markers = ("insecure", "change-me", "ci-only", "dev-")
     if len(value) < min_length or any(marker in value for marker in weak_markers):
         raise ImproperlyConfigured(f"{name} must be a strong, unique production secret.")
-    if len({SECRET_KEY, UNIVOX_OTP_HASH_KEY, UNIVOX_PARTICIPATION_GUARD_KEY}) != 3:
+    keys = [SECRET_KEY, UNIVOX_OTP_HASH_KEY, UNIVOX_PARTICIPATION_GUARD_KEY]
+    keys.append(UNIVOX_RESPONDENT_KEY_SECRET)
+    if len(set(keys)) != len(keys):
         raise ImproperlyConfigured("Production keys must all be different from each other.")
 
 
 _require_strong("DJANGO_SECRET_KEY", SECRET_KEY, 50)
 _require_strong("UNIVOX_OTP_HASH_KEY", UNIVOX_OTP_HASH_KEY, 32)
 _require_strong("UNIVOX_PARTICIPATION_GUARD_KEY", UNIVOX_PARTICIPATION_GUARD_KEY, 32)
+_require_strong("UNIVOX_RESPONDENT_KEY_SECRET", UNIVOX_RESPONDENT_KEY_SECRET, 32)
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", True)

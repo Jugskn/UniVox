@@ -53,6 +53,9 @@ class User(AbstractBaseUser, PermissionsMixin):
     )
     date_joined = models.DateTimeField(default=timezone.now)
     withdrawn_at = models.DateTimeField(null=True, blank=True)
+    # Random input of the survey-specific respondent keys (apps.responses.keys). Created on
+    # first participation; erased on withdrawal, which severs every answer link (D-027).
+    respondent_salt = models.CharField(max_length=64, blank=True, default="", editable=False)
 
     objects = UserManager()
 

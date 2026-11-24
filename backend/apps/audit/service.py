@@ -56,12 +56,30 @@ class Actions:
     SURVEY_ACTIVATED = "survey.activated"
     SURVEY_CLOSED = "survey.closed"
     SURVEY_REMOVED = "survey.removed"
+    # Phase 3. Accepted submissions, revisions and withdrawals are deliberately NOT
+    # audited per person: recording who answered is what anonymity forbids.
+    RESPONSE_REJECTED = "response.rejected"  # no actor, no IP; reason + source fingerprint
+    TEXT_MODERATION_APPROVED = "text_moderation.approved"
+    TEXT_MODERATION_REJECTED = "text_moderation.rejected"
+    MAINTENANCE_FAILED = "maintenance.failed"
 
 
 def email_fingerprint(email: str) -> str:
     """Keyed, truncated hash: lets investigators correlate events without storing emails."""
     digest = hmac.new(
         settings.SECRET_KEY.encode(), f"audit-email:{email}".encode(), hashlib.sha256
+    ).hexdigest()
+    return digest[:16]
+
+
+def client_fingerprint(request) -> str:
+    """Keyed, truncated hash of the client address (blank without a request). Lets
+    administrators see repeated refused attempts from one source without storing the IP."""
+    ip = _client_ip(getattr(request, "_request", request))
+    if not ip:
+        return ""
+    digest = hmac.new(
+        settings.SECRET_KEY.encode(), f"audit-client:{ip}".encode(), hashlib.sha256
     ).hexdigest()
     return digest[:16]
 

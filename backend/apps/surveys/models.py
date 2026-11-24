@@ -46,6 +46,8 @@ class SurveyStatus(models.TextChoices):
 
 
 PUBLISHED_STATUSES = (SurveyStatus.SCHEDULED, SurveyStatus.ACTIVE, SurveyStatus.CLOSED)
+# D-034: why a scheduled survey went back to DRAFT when its organization was revoked.
+REVOCATION_CANCELLATION_REASON = "ORGANIZATION_ACCREDITATION_REVOKED"
 
 
 class SurveyLanguage(models.TextChoices):
@@ -162,6 +164,14 @@ class Survey(models.Model):
         default=TextResponseVisibility.PRIVATE,
     )
 
+    # D-034: a scheduled survey cancelled by accreditation revocation (D-032). The marker is
+    # durable: it stays after later edits or a new publication, and exempts the draft from
+    # inactive-draft cleanup until a specific retention policy is approved.
+    revocation_cancelled_at = models.DateTimeField(null=True, blank=True)
+    revocation_cancellation_reason = models.CharField(max_length=40, blank=True, default="")
+    # One entry per cancellation: the original publication time and schedule.
+    revocation_cancellations = models.JSONField(default=list, blank=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -232,6 +242,11 @@ class Survey(models.Model):
                 | Q(closed_at__isnull=False) & ~Q(close_kind=""),
                 name="survey_close_kind_consistent",
             ),
+            models.CheckConstraint(
+                condition=Q(revocation_cancelled_at__isnull=True, revocation_cancellation_reason="")
+                | Q(revocation_cancelled_at__isnull=False) & ~Q(revocation_cancellation_reason=""),
+                name="survey_revocation_marker_consistent",
+            ),
         ]
 
     def __str__(self):
@@ -252,6 +267,10 @@ class Survey(models.Model):
 
     def accepts_responses(self, now: datetime | None = None) -> bool:
         return self.effective_status(now) == SurveyStatus.ACTIVE
+
+    @property
+    def is_revocation_cancelled(self) -> bool:
+        return self.revocation_cancelled_at is not None
 
     @property
     def is_draft(self) -> bool:

@@ -10,6 +10,9 @@ x-api-env: &api-env
   DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-dev-insecure-secret-key-change-me}
   UNIVOX_PARTICIPATION_GUARD_KEY: ${UNIVOX_PARTICIPATION_GUARD_KEY:-dev-insecure-guard-key-change-me}
   UNIVOX_OTP_HASH_KEY: ${UNIVOX_OTP_HASH_KEY:-dev-insecure-otp-key-change-me}
+  UNIVOX_RESPONDENT_KEY_SECRET: ${UNIVOX_RESPONDENT_KEY_SECRET:-dev-insecure-respondent-key-change-me}
+  # Shared cache (throttling) and Channels layer (D-022). Internal network only.
+  REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
   DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,api}
   CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
   CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-http://localhost:5173}
@@ -28,6 +31,18 @@ services:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Redis 8 (D-022): channel layer for WebSocket notifications and the shared throttle
+  # cache. Ephemeral by design (no persistence, no host port): losing it loses only
+  # in-flight notifications and throttle counters, never survey data.
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "volatile-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -64,6 +79,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
       migrate:
         condition: service_completed_successfully
     healthcheck:
@@ -73,9 +90,11 @@ services:
       retries: 10
       start_period: 20s
 
-  # Development scheduler for survey lifecycle transitions (opt-in):
+  # Scheduled maintenance worker (D-030; opt-in in development):
   #   docker compose --profile scheduler up -d
-  # Production scheduling is decided in Phase 7 (D-030). Read endpoints never depend on it
+  # Every minute: survey lifecycle transitions. Once a day: retention (raw text, expired
+  # participation records, drafts). Idempotent and guarded by a PostgreSQL advisory lock,
+  # so a second worker or a manual run never conflicts. Read endpoints never depend on it
   # for correctness: they derive the effective state from the timestamps.
   scheduler:
     profiles: ["scheduler"]
@@ -87,9 +106,11 @@ services:
     volumes:
       - ./backend:/app
       - ${UNIVOX_MEDIA_DIR:-./docker-data/media}:/app/var/media
-    command: ["python", "manage.py", "run_survey_lifecycle", "--loop", "60"]
+    command: ["python", "manage.py", "run_maintenance", "--loop", "60"]
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully

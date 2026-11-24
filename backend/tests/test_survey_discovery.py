@@ -244,6 +244,7 @@ def test_carousel_card_shape(survey_env):
         "question_count",
         "eligibility",
         "viewer_eligibility",
+        "viewer_participation",  # Phase 3
         "results",
         "allow_response_revision",
     }

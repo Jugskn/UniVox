@@ -1,4 +1,4 @@
-"""M1.4/M2.9 acceptance: every Phase 1 and 2 endpoint x role.
+"""M1.4/M2.9/M3.14 acceptance: every Phase 1, 2 and 3 endpoint x role.
 
 Roles: anonymous, participant, creator, admin.
 
@@ -377,6 +377,66 @@ ENDPOINTS = [
         "admin-survey-removal-detail",
         "get",
         "/api/v1/admin/survey-removals/{removal}/",
+        ADMIN,
+    ),
+    # --- Phase 3: participation and own response ---
+    ep("survey-participation", "get", "/api/v1/surveys/{live}/participation/", VERIFIED),
+    ep("survey-response", "get", "/api/v1/surveys/{live}/response/", VERIFIED),
+    ep("survey-response", "post", "/api/v1/surveys/{live}/response/", MEMBER, {"answers": []}),
+    ep("survey-response", "put", "/api/v1/surveys/{live}/response/", MEMBER, {"answers": []}),
+    ep(
+        "survey-response-withdraw",
+        "post",
+        "/api/v1/surveys/{live}/response/withdraw/",
+        VERIFIED,
+        {"confirm": "WITHDRAW"},
+    ),
+    # --- Phase 3: results and text ---
+    ep("survey-results", "get", "/api/v1/surveys/{live}/results/", PUBLIC),
+    ep(
+        "survey-text-responses",
+        "get",
+        "/api/v1/surveys/{text_survey}/text-responses/?question={text_question}",
+        PUBLIC,
+    ),
+    ep("creator-survey-results", "get", "/api/v1/creator/surveys/{live}/results/", CREATOR),
+    ep(
+        "creator-survey-text-responses",
+        "get",
+        "/api/v1/creator/surveys/{text_survey}/text-responses/?question={text_question}",
+        CREATOR,
+    ),
+    # --- Phase 3: administration ---
+    ep("admin-survey-results", "get", "/api/v1/admin/surveys/{live}/results/", ADMIN),
+    ep("admin-survey-participation", "get", "/api/v1/admin/surveys/{live}/participation/", ADMIN),
+    ep("admin-participation-stats", "get", "/api/v1/admin/participation-stats/", ADMIN),
+    ep("admin-submission-attempts", "get", "/api/v1/admin/submission-attempts/", ADMIN),
+    ep("admin-text-moderation-list", "get", "/api/v1/admin/text-moderation/", ADMIN),
+    ep(
+        "admin-text-moderation-detail",
+        "get",
+        "/api/v1/admin/text-moderation/{moderation_item}/",
+        ADMIN,
+    ),
+    ep(
+        "admin-text-moderation-approve",
+        "post",
+        "/api/v1/admin/text-moderation/{moderation_item}/approve/",
+        ADMIN,
+        {"public_text": "Hello", "confirm_deidentified": True},
+    ),
+    ep(
+        "admin-text-moderation-reject",
+        "post",
+        "/api/v1/admin/text-moderation/{moderation_item}/reject/",
+        ADMIN,
+        {"reason": "OTHER"},
+    ),
+    ep("admin-maintenance-run-list", "get", "/api/v1/admin/maintenance-runs/", ADMIN),
+    ep(
+        "admin-maintenance-run-detail",
+        "get",
+        "/api/v1/admin/maintenance-runs/{maintenance_run}/",
         ADMIN,
     ),
 ]

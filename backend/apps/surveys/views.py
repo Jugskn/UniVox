@@ -97,6 +97,26 @@ class SurveyViewSet(viewsets.ReadOnlyModelViewSet):
         context["viewer_attrs"] = get_verified_attributes(user) if user.is_authenticated else None
         return context
 
+    def _with_participation(self, surveys) -> dict:
+        from apps.responses.services import participation_states
+
+        return {
+            **self.get_serializer_context(),
+            "participation": participation_states(self.request.user, surveys),
+        }
+
+    def list(self, request, *args, **kwargs):
+        page = self.paginate_queryset(self.filter_queryset(self.get_queryset()))
+        context = self._with_participation(page)
+        return self.get_paginated_response(
+            self.get_serializer(page, many=True, context=context).data
+        )
+
+    def retrieve(self, request, *args, **kwargs):
+        survey = self.get_object()
+        context = self._with_participation([survey])
+        return Response(self.get_serializer(survey, context=context).data)
+
     @extend_schema(responses=ViewerEligibilitySerializer, tags=PUBLIC_TAGS)
     @action(detail=True, methods=["get"])
     def eligibility(self, request, pk=None):
@@ -390,6 +410,13 @@ class CreatorQuestionViewSet(
 
 
 class AdminSurveyFilter(django_filters.FilterSet):
+    revocation_cancelled = django_filters.BooleanFilter(
+        field_name="revocation_cancelled_at",
+        lookup_expr="isnull",
+        exclude=True,
+        help_text="D-034: only surveys a revocation sent back to draft (true) or the others.",
+    )
+
     class Meta:
         model = Survey
         fields = ["organization", "status", "discoverability", "language"]

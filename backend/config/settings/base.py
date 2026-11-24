@@ -43,6 +43,8 @@ DEBUG = env_bool("DJANGO_DEBUG", False)
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
 
 INSTALLED_APPS = [
+    # Daphne first: `runserver` then serves ASGI (HTTP and WebSockets, D-022).
+    "daphne",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -52,6 +54,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "django_filters",
     "drf_spectacular",
+    "channels",
     "apps.common",
     "apps.audit",
     "apps.memberships",
@@ -59,6 +62,9 @@ INSTALLED_APPS = [
     "apps.organizations",
     "apps.privacy",
     "apps.surveys",
+    "apps.responses",
+    "apps.realtime",
+    "apps.maintenance",
 ]
 
 MIDDLEWARE = [
@@ -143,8 +149,49 @@ STORAGES = {
     },
 }
 
-# --- Cache (throttling). Local memory is per process (see README, Known limitations). ---
-CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+# --- Redis (D-022): shared cache for throttling and the Channels layer. ---
+# Without REDIS_URL (tests, a bare checkout) both fall back to per-process memory, which is
+# correct only for a single process. Production must set REDIS_URL (rediss:// with a
+# password when Redis is not on a private network); `check --deploy` reports univox.I002.
+REDIS_URL = env("REDIS_URL")
+_REDIS_SOCKET_TIMEOUT = float(env("UNIVOX_REDIS_SOCKET_TIMEOUT_SECONDS", "1.0"))
+# After a Redis failure, skip Redis for this long (circuit breaker; see resilient_cache).
+UNIVOX_REDIS_RETRY_SECONDS = env_int("UNIVOX_REDIS_RETRY_SECONDS", 30)
+if REDIS_URL:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": REDIS_URL,
+            "KEY_PREFIX": "univox",
+            "OPTIONS": {
+                "socket_connect_timeout": _REDIS_SOCKET_TIMEOUT,
+                "socket_timeout": _REDIS_SOCKET_TIMEOUT,
+            },
+        }
+    }
+    CHANNEL_LAYERS = {
+        "default": {
+            "BACKEND": "channels_redis.core.RedisChannelLayer",
+            "CONFIG": {
+                # A short connect timeout drops notifications quickly when Redis is down.
+                # The read timeout must stay above channels_redis's 5 s blocking pop
+                # (BZPOPMIN), or idle subscribers are cut off.
+                "hosts": [
+                    {
+                        "address": REDIS_URL,
+                        "socket_connect_timeout": _REDIS_SOCKET_TIMEOUT,
+                        "socket_timeout": 15,
+                    }
+                ],
+                "prefix": "univox:asgi",
+                "capacity": env_int("UNIVOX_CHANNEL_CAPACITY", 100),
+                "expiry": 60,
+            },
+        }
+    }
+else:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 
 # --- Sessions and CSRF (D-021: session cookie + CSRF) ---
 SESSION_COOKIE_NAME = "univox_session"
@@ -204,6 +251,9 @@ REST_FRAMEWORK = {
         "login_email": env("UNIVOX_THROTTLE_LOGIN_EMAIL", "10/hour"),
         "otp_verify_ip": env("UNIVOX_THROTTLE_OTP_VERIFY_IP", "30/hour"),
         "admin_import": env("UNIVOX_THROTTLE_ADMIN_IMPORT", "30/hour"),
+        # Phase 3: submissions, revisions and withdrawals per account and per IP.
+        "responses_user": env("UNIVOX_THROTTLE_RESPONSES_USER", "60/hour"),
+        "responses_ip": env("UNIVOX_THROTTLE_RESPONSES_IP", "300/hour"),
     },
     "NUM_PROXIES": env_int("UNIVOX_NUM_PROXIES", 0) or None,
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
@@ -214,9 +264,12 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": (
         "UniVox: A Web-Based Campus Survey and Polling Platform. Phase 1 covers health, "
         "authentication, membership records, roles, audit, organizations and privacy. "
-        "Phase 2 adds survey authoring, publication, lifecycle, discovery and eligibility."
+        "Phase 2 adds survey authoring, publication, lifecycle, discovery and eligibility. "
+        "Phase 3 adds anonymous participation, privacy-preserving results (withheld below five "
+        "respondents), text moderation and maintenance oversight. Live notifications use the "
+        "WebSocket /ws/v1/surveys/{id}/results/ (see docs/API.md); it is not part of this schema."
     ),
-    "VERSION": "1.0.0-phase2",
+    "VERSION": "1.0.0-phase3",
     "SERVE_INCLUDE_SCHEMA": False,
     "SCHEMA_PATH_PREFIX": r"/api/v1",
     "COMPONENT_SPLIT_REQUEST": True,
@@ -236,6 +289,11 @@ SPECTACULAR_SETTINGS = {
         "RemovalCategoryEnum": "apps.surveys.models.RemovalCategory",
         "CloseKindEnum": "apps.surveys.models.CloseKind",
         "EligibilityStatusEnum": "apps.surveys.eligibility.EligibilityStatus",
+        "ModerationStatusEnum": "apps.responses.models.ModerationStatus",
+        "ParticipationStatusEnum": "apps.responses.models.ParticipationStatus",
+        "RejectionReasonEnum": "apps.responses.models.RejectionReason",
+        "MaintenanceTaskEnum": "apps.maintenance.models.MaintenanceTask",
+        "MaintenanceRunStatusEnum": "apps.maintenance.models.RunStatus",
     },
 }
 
@@ -243,6 +301,11 @@ SPECTACULAR_SETTINGS = {
 UNIVOX_INSTITUTIONAL_EMAIL_DOMAIN = env("UNIVOX_INSTITUTIONAL_EMAIL_DOMAIN", "cmu.edu.ph")
 UNIVOX_OTP_HASH_KEY = env("UNIVOX_OTP_HASH_KEY", required=True)
 UNIVOX_PARTICIPATION_GUARD_KEY = env("UNIVOX_PARTICIPATION_GUARD_KEY", required=True)
+# Phase 3 (D-012): a separate secret for the survey-specific respondent keys. The
+# *_PREVIOUS values are read only during a key rotation (docs/DECISIONS.md).
+UNIVOX_RESPONDENT_KEY_SECRET = env("UNIVOX_RESPONDENT_KEY_SECRET", required=True)
+UNIVOX_PARTICIPATION_GUARD_KEY_PREVIOUS = env("UNIVOX_PARTICIPATION_GUARD_KEY_PREVIOUS")
+UNIVOX_RESPONDENT_KEY_SECRET_PREVIOUS = env("UNIVOX_RESPONDENT_KEY_SECRET_PREVIOUS")
 UNIVOX_OTP = {
     "LENGTH": 6,
     "TTL_SECONDS": env_int("UNIVOX_OTP_TTL_SECONDS", 10 * 60),
@@ -276,6 +339,22 @@ UNIVOX_COVER = {
     "MIN_HEIGHT": 180,
     "MAX_WIDTH": 4096,
     "MAX_HEIGHT": 4096,
+}
+# Results and push updates (Phase 3).
+UNIVOX_RESULTS = {
+    # D-029: at least five distinct valid respondents. Settings may raise it, never lower it.
+    "MIN_RESPONDENTS": max(5, env_int("UNIVOX_RESULTS_MIN_RESPONDENTS", 5)),
+    # Each WebSocket connection sends at most one notification per window (trailing edge).
+    "NOTIFY_COALESCE_SECONDS": float(env("UNIVOX_RESULTS_NOTIFY_COALESCE_SECONDS", "2.0")),
+}
+# Browser origins allowed to open WebSockets. Defaults to the CSRF trusted origins. There
+# is no wildcard: a missing or unlisted Origin is refused.
+UNIVOX_WEBSOCKET_ALLOWED_ORIGINS = env_list(
+    "UNIVOX_WEBSOCKET_ALLOWED_ORIGINS", ",".join(CSRF_TRUSTED_ORIGINS)
+)
+# D-030 scheduled maintenance: lifecycle on every run, retention at most this often.
+UNIVOX_MAINTENANCE = {
+    "RETENTION_INTERVAL_SECONDS": env_int("UNIVOX_MAINTENANCE_RETENTION_INTERVAL_SECONDS", 86400),
 }
 UNIVOX_CSV_IMPORT = {
     "MAX_BYTES": env_int("UNIVOX_CSV_IMPORT_MAX_BYTES", 1024 * 1024),

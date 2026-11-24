@@ -39,7 +39,27 @@ class ReadinessView(APIView):
                 {"status": "unavailable", "database": "down"},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
-        return Response({"status": "ok", "database": "up"})
+        # Redis (D-022) is not a hard dependency: without it the REST API still works
+        # (throttles fall back to per-process memory; push notifications pause).
+        return Response({"status": "ok", "database": "up", "redis": _redis_state()})
+
+
+def _redis_state() -> str:
+    from django.conf import settings
+    from django.core.cache import cache
+
+    from .resilient_cache import redis_breaker
+
+    if not settings.REDIS_URL:
+        return "not_configured"
+    if redis_breaker.is_open():
+        return "down"  # failed recently: answer at once (health checks have short timeouts)
+    try:
+        cache.set("health:ping", "1", 5)
+        return "up" if cache.get("health:ping") == "1" else "down"
+    except Exception as exc:
+        redis_breaker.trip(exc, "Redis health check failed")
+        return "down"
 
 
 # --- JSON fallbacks for errors raised outside DRF views ---

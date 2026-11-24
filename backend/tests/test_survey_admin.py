@@ -141,7 +141,8 @@ def test_inactive_drafts_are_purged_after_twelve_months(survey_env, _isolated_me
 def test_full_cleanup_lists_the_rules_still_deferred(db):
     output = run_cleanup("--dry-run")
     assert "inactive-drafts" in output
-    assert "raw text responses" in output
+    assert "raw-text-responses" in output  # Phase 3: no longer deferred
+    assert "reporter identity links" in output
 
 
 # --- Demo data ----------------------------------------------------------------------------

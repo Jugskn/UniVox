@@ -33,6 +33,7 @@ jobs:
       DJANGO_SECRET_KEY: ci-only-secret-key-not-for-production
       UNIVOX_PARTICIPATION_GUARD_KEY: ci-only-guard-key
       UNIVOX_OTP_HASH_KEY: ci-only-otp-key
+      UNIVOX_RESPONDENT_KEY_SECRET: ci-only-respondent-key
     steps:
       - name: Check out
         uses: actions/checkout@v4

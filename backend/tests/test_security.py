@@ -46,6 +46,7 @@ def _import_prod(**overrides) -> subprocess.CompletedProcess:
         "DJANGO_SECRET_KEY": secrets.token_urlsafe(64),
         "UNIVOX_OTP_HASH_KEY": secrets.token_urlsafe(48),
         "UNIVOX_PARTICIPATION_GUARD_KEY": secrets.token_urlsafe(48),
+        "UNIVOX_RESPONDENT_KEY_SECRET": secrets.token_urlsafe(48),
         **overrides,
     }
     return subprocess.run(
@@ -69,6 +70,11 @@ def test_prod_settings_accept_strong_distinct_keys():
         {"DJANGO_SECRET_KEY": "short"},
         {"UNIVOX_OTP_HASH_KEY": "dev-insecure-otp-key-change-me"},
         {"UNIVOX_PARTICIPATION_GUARD_KEY": "change-me"},
+        {"UNIVOX_RESPONDENT_KEY_SECRET": "dev-insecure-respondent-key-change-me"},
+        {
+            "UNIVOX_PARTICIPATION_GUARD_KEY": "same-key-" + "y" * 60,
+            "UNIVOX_RESPONDENT_KEY_SECRET": "same-key-" + "y" * 60,
+        },
         {
             "UNIVOX_OTP_HASH_KEY": "same-key-" + "x" * 60,
             "UNIVOX_PARTICIPATION_GUARD_KEY": "same-key-" + "x" * 60,
@@ -99,6 +105,7 @@ def test_production_cookies_are_secure():
             "DJANGO_SECRET_KEY": secrets.token_urlsafe(64),
             "UNIVOX_OTP_HASH_KEY": secrets.token_urlsafe(48),
             "UNIVOX_PARTICIPATION_GUARD_KEY": secrets.token_urlsafe(48),
+            "UNIVOX_RESPONDENT_KEY_SECRET": secrets.token_urlsafe(48),
         },
         capture_output=True,
         text=True,

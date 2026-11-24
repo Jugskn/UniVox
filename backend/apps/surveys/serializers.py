@@ -314,6 +314,7 @@ class PublicSurveySerializer(_SurveyReadMixin, serializers.ModelSerializer):
     status = serializers.SerializerMethodField()
     accepting_responses = serializers.SerializerMethodField()
     viewer_eligibility = serializers.SerializerMethodField()
+    viewer_participation = serializers.SerializerMethodField()
 
     class Meta:
         model = Survey
@@ -331,6 +332,7 @@ class PublicSurveySerializer(_SurveyReadMixin, serializers.ModelSerializer):
             "question_count",
             "eligibility",
             "viewer_eligibility",
+            "viewer_participation",
             "results",
             "allow_response_revision",
         ]
@@ -350,6 +352,21 @@ class PublicSurveySerializer(_SurveyReadMixin, serializers.ModelSerializer):
         return eligibility.evaluate_participation(
             user, obj, now=self._now(), attrs=self.context.get("viewer_attrs")
         ).as_dict()
+
+    @extend_schema_field(
+        serializers.ChoiceField(
+            choices=[
+                ("NOT_PARTICIPATED", "Not participated"),
+                ("SUBMITTED", "Submitted (counted)"),
+                ("WITHDRAWN", "Withdrawn while the survey was open"),
+                ("RECORDED", "Participation recorded; no answers linked to this account"),
+            ],
+            allow_null=True,
+        )
+    )
+    def get_viewer_participation(self, obj) -> str | None:
+        """The signed-in viewer's own participation (Phase 3); null for visitors."""
+        return self.context.get("participation", {}).get(obj.pk)
 
 
 class PublicSurveyDetailSerializer(PublicSurveySerializer):
@@ -515,6 +532,7 @@ class AdminSurveySerializer(CreatorSurveySerializer):
     created_by = serializers.UUIDField(source="created_by_id", read_only=True)
     archive_until = serializers.DateTimeField(read_only=True, allow_null=True)
     removal_record = serializers.SerializerMethodField()
+    revocation_cancellation = serializers.SerializerMethodField()
 
     class Meta(CreatorSurveySerializer.Meta):
         fields = [
@@ -522,8 +540,21 @@ class AdminSurveySerializer(CreatorSurveySerializer):
             "created_by",
             "archive_until",
             "removal_record",
+            "revocation_cancellation",
         ]
         read_only_fields = fields
+
+    @extend_schema_field(serializers.DictField(allow_null=True))
+    def get_revocation_cancellation(self, obj) -> dict | None:
+        """D-034: set when an accreditation revocation sent the survey back to DRAFT."""
+        if obj.revocation_cancelled_at is None:
+            return None
+        return {
+            "cancelled_at": obj.revocation_cancelled_at,
+            "reason": obj.revocation_cancellation_reason,
+            "history": obj.revocation_cancellations,
+            "exempt_from_inactive_draft_cleanup": True,
+        }
 
     @extend_schema_field(serializers.DictField(allow_null=True))
     def get_removal_record(self, obj) -> dict | None:

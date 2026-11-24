@@ -53,4 +53,49 @@ def survey_objects(people) -> dict:
         "live": live.pk,
         "removed": gone.pk,
         "removal": gone.removal.pk,
+        **response_objects(people),
+    }
+
+
+def response_objects(people) -> dict:
+    """Phase 3: a pending moderation item (answer by a fresh member) and a maintenance run."""
+    from apps.accounts.models import User
+    from apps.maintenance.models import MaintenanceRun
+    from apps.responses import services as response_services
+    from apps.responses.models import TextModerationItem
+    from apps.surveys.models import QuestionType, TextResponseVisibility
+    from tests.survey_support import add_question, make_draft, publish
+
+    org, creator = people["organization"], people["creator"]
+    survey = make_draft(
+        org,
+        creator,
+        title="Matrix public text",
+        text_response_visibility=TextResponseVisibility.PUBLIC_AFTER_MODERATION,
+    )
+    text_q = add_question(survey, QuestionType.SHORT_TEXT, prompt="Say something")
+    publish(survey, creator)
+    author = User.objects.create_user(
+        "matrix.author@cmu.edu.ph", is_active=True, email_verified_at=people["admin"].date_joined
+    )
+    from apps.memberships.models import College, MembershipRecord
+
+    author.membership = MembershipRecord.objects.create(
+        institutional_email=author.email,
+        full_name="Matrix Author",
+        member_type="STUDENT",
+        college=College.objects.get(code="CAS"),
+        year_level=1,
+    )
+    author.save()
+    response_services.submit(
+        user=author,
+        survey_id=survey.pk,
+        payload={"answers": [{"question": str(text_q.pk), "text": "Hello"}]},
+    )
+    return {
+        "text_survey": survey.pk,
+        "text_question": text_q.pk,
+        "moderation_item": TextModerationItem.objects.get(survey=survey).pk,
+        "maintenance_run": MaintenanceRun.objects.create(task="lifecycle").pk,
     }

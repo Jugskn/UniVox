@@ -120,6 +120,10 @@ def test_cleanup_removes_only_stale_rows_and_is_idempotent(stale_data):
         "expired-otps": 1,
         "audit-events": 1,
         "inactive-drafts": 0,  # Phase 2 task; covered in test_survey_admin.py
+        # Phase 3 tasks; covered in test_retention_phase3.py
+        "raw-text-responses": 0,
+        "participation-records": 0,
+        "maintenance-runs": 0,
     }
 
     state = (

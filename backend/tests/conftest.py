@@ -13,10 +13,18 @@ _seq = itertools.count(1)
 
 @pytest.fixture(autouse=True)
 def _clear_cache():
-    """Throttle counters live in the cache; isolate them per test."""
-    cache.clear()
+    """Throttle counters live in the cache (and, during a simulated Redis outage, in the
+    fallback cache behind an open circuit breaker); isolate them per test."""
+    from apps.common import resilient_cache
+
+    def reset():
+        cache.clear()
+        resilient_cache._fallback.clear()
+        resilient_cache.redis_breaker.reset()
+
+    reset()
     yield
-    cache.clear()
+    reset()
 
 
 @pytest.fixture
@@ -132,3 +140,14 @@ def survey_env(make_user, client_for, other_college):
     from tests.survey_support import SurveyEnv
 
     return SurveyEnv.build(make_user, client_for)
+
+
+@pytest.fixture
+def results_env(survey_env):
+    """The survey environment plus a published five-question survey (LIVE, EVERYONE)."""
+    from tests.response_support import ResultsEnv, full_survey
+
+    survey = full_survey(survey_env.org, survey_env.creator)
+    return ResultsEnv(
+        survey_env.admin, survey_env.creator, survey_env.org, survey, survey_env.make_user
+    )
