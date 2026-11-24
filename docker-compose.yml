@@ -21,7 +21,7 @@ x-api-env: &api-env
   EMAIL_FILE_PATH: /app/var/mail
   # Phase 5 GENES (backend only). Empty key = feature reports "unavailable".
   GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash-lite}
+  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
 
 services:
   db:

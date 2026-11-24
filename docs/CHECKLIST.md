@@ -607,12 +607,18 @@ suite, Ruff, migration check, OpenAPI and E2E (46/46) pass; owner acceptance pen
 - [x] Backend: ruff clean; `test_genes.py` 61 passed; permission matrix and authoring suites
       passed (541 across `test_genes`, `test_survey_authoring`, `test_permission_matrix`).
 - [x] Frontend: lint, typecheck, 114 unit tests, production build, prettier all pass.
-- [ ] **Live Gemini smoke test: NOT confirmed.** With the owner's key and
-      `gemini-2.5-flash-lite`, `models.get` confirmed the model exists and supports
-      `generateContent`, but the one `generateContent` call returned HTTP 404 (mapped to
-      `genes_model_unavailable`). A second diagnostic call was not made (owner: no repeated
-      debugging calls). The service now logs Google's status enum on failure to diagnose it.
-      Needs one owner-approved retry; the logged status says what Google rejected.
+- [ ] **Live Gemini smoke test: root cause found and fixed; final live GENES run pending.**
+      Evidence (2026-11-24): container config was correct (AQ-prefixed key accepted, header
+      auth unchanged). A direct minimal `generateContent` returned 404 NOT_FOUND with Google's
+      message "models/gemini-2.5-flash is no longer available to new users", so the cause was a
+      retired model, not the application, URL, API version, key type or payload. `models.list`
+      shows the current models. Fix: default model is now `gemini-3.5-flash-lite` (`.env`,
+      `.env.example`, Compose, settings, docs). `gemini-flash-lite-latest` was tried first and
+      returned 503 UNAVAILABLE (twice, after one retry), so it was not adopted. A direct request
+      to `gemini-3.5-flash-lite` returned 200. Not yet done: one successful end-to-end GENES run
+      with this model (the live-request allowance was used up; see the report).
+      Operational note: Google retires models, so keep `GEMINI_MODEL` configurable and re-check
+      `models.list` when GENES reports `genes_model_unavailable`.
 
 ## M5.4 - Documentation `[~]`
 - [x] `docs/DECISIONS.md` (D-040, N-5), `docs/API.md`, README (setup, config), this checklist.

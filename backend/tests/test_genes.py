@@ -21,7 +21,7 @@ URL = "/api/v1/creator/surveys/generate/"
 SECRET = "AIzaSy-test-secret-key-0000"
 GENES = {
     "API_KEY": SECRET,
-    "MODEL": "gemini-2.5-flash-lite",
+    "MODEL": "gemini-3.5-flash-lite",
     "MAX_PROMPT_CHARS": 1500,
     "MAX_QUESTIONS": 25,
     "MAX_OUTPUT_TOKENS": 6000,
@@ -164,7 +164,7 @@ def test_request_to_provider_is_minimal_and_key_is_in_header_only(survey_env, pr
     assert timeout == 5
     assert SECRET not in request.full_url
     assert request.get_header("X-goog-api-key") == SECRET
-    assert request.full_url.endswith("/gemini-2.5-flash-lite:generateContent")
+    assert request.full_url.endswith("/gemini-3.5-flash-lite:generateContent")
     sent = request.data.decode()
     assert "library opening hours" in sent and "Faculty" in sent
     assert str(survey_env.creator.email) not in sent
@@ -177,7 +177,7 @@ def test_request_to_provider_is_minimal_and_key_is_in_header_only(survey_env, pr
 def test_audit_event_records_counts_not_prompt(survey_env, provider):
     survey_env.client("creator").post(URL, body(survey_env), format="json")
     event = AuditEvent.objects.get(action="survey.genes_generated")
-    assert event.payload == {"question_count": 5, "model": "gemini-2.5-flash-lite"}
+    assert event.payload == {"question_count": 5, "model": "gemini-3.5-flash-lite"}
     assert "library" not in json.dumps(event.payload)
 
 

@@ -338,7 +338,7 @@ UNIVOX_SURVEY = {
 # never serialised, logged or returned (see apps/surveys/genes.py).
 UNIVOX_GENES = {
     "API_KEY": env("GEMINI_API_KEY", ""),
-    "MODEL": env("GEMINI_MODEL", "gemini-2.5-flash-lite"),
+    "MODEL": env("GEMINI_MODEL", "gemini-3.5-flash-lite"),
     "MAX_PROMPT_CHARS": env_int("UNIVOX_GENES_MAX_PROMPT_CHARS", 1500),
     "MAX_QUESTIONS": env_int("UNIVOX_GENES_MAX_QUESTIONS", 25),
     "MAX_OUTPUT_TOKENS": env_int("UNIVOX_GENES_MAX_OUTPUT_TOKENS", 6000),

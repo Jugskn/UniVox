@@ -558,7 +558,7 @@ D-036 to D-039) while building the frontend. No business policy was changed.
   a survey (prompt, question count, language, audience wording) and receives an unsaved draft
   with title, description and ordered questions of the five existing types.
 - Provider: Google Gemini API, **free tier only**, REST `generateContent` with a JSON response
-  schema (no SDK, so no new dependency). Default model `gemini-2.5-flash-lite`, configurable
+  schema (no SDK, so no new dependency). Default model `gemini-3.5-flash-lite`, configurable
   with `GEMINI_MODEL`. `GEMINI_API_KEY` is read by the backend only. No paid fallback.
 - Output is untrusted: validated strictly server-side; the creator's text is passed as quoted
   subject matter. Only the prompt, language, audience wording and count go to Google; no
