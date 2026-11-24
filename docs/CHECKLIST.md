@@ -550,6 +550,15 @@ suite, Ruff, migration check, OpenAPI and E2E (46/46) pass; owner acceptance pen
 - [ ] Owner verification of the refinements. **Phase 4 stays "awaiting final owner
       acceptance".**
 
+## M4.23 — Mobile swipe carousel (owner-approved design) `[~]`
+- [x] Native horizontal scroll-snap track below 768 px: finger-following, one card per
+      swipe, 14 px neighbour peeks, no arrow buttons, dots, swipe hint, reduced-motion,
+      request-free neighbours; desktop unchanged.
+- [x] Full backend regression with the standard 2 s coalescing: 995 passed, 96 %.
+- [x] Unit, 22 Playwright tests (real touch input), screenshots in
+      `docs/screenshots/phase4-carousel/`.
+- [ ] Owner verification. **Phase 4 stays "awaiting final owner acceptance".**
+
 ## M4.19 — Documentation and acceptance preparation `[~]`
 - [x] README (run, walkthrough), `docs/FRONTEND.md`, `docs/API.md`, `docs/DECISIONS.md`
       (N-4, Phase 4 defaults), `docs/PHASE4_EVIDENCE.md`, frontend CI job.

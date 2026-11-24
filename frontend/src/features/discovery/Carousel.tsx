@@ -1,11 +1,29 @@
 /**
- * The UniVox survey carousel: one main survey per slide. Desktop shows the neighbours tilted
- * at the sides (reference image); phones show one card with arrows and swipe. Keyboard:
- * Left/Right arrows while focus is inside, Home/End for first/last. Changes are announced
- * politely. Motion is reduced automatically under prefers-reduced-motion (global CSS).
+ * The UniVox survey carousel: one main survey per slide.
+ *
+ * Desktop (md and up): the neighbours tilted at the sides (reference image) with arrow
+ * buttons. Unchanged.
+ *
+ * Phones (below md): a native horizontal scroll-snap track. The finger drags the cards,
+ * the browser snaps one card at a time (`snap-always`), ~14 px of each neighbour stays
+ * visible as a swipe cue, vertical scrolling is untouched, and there are no arrow buttons.
+ * The browser itself cancels the click that would follow a drag, so swiping never opens a
+ * card; a tap on a card or its buttons does. Alternatives to swiping: the pagination dots,
+ * Left/Right/Home/End while focus is inside, and visually hidden Previous/Next buttons for
+ * screen readers. Motion is instant under prefers-reduced-motion.
  */
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 
 import { cn } from "@/lib/format";
 
@@ -16,9 +34,51 @@ interface CarouselProps<T> {
   getTitle: (item: T) => string;
   renderActive: (item: T) => ReactNode;
   renderSide: (item: T) => ReactNode;
+  /** Phones only: a request-free rendering of the cards that are not the current one. */
+  renderPeek?: (item: T) => ReactNode;
   index: number;
   onIndexChange: (index: number) => void;
 }
+
+const MOBILE_QUERY = "(max-width: 767px)";
+
+function subscribeMedia(query: string) {
+  return (notify: () => void) => {
+    if (typeof window === "undefined" || !window.matchMedia) return () => {};
+    const mql = window.matchMedia(query);
+    mql.addEventListener?.("change", notify);
+    return () => mql.removeEventListener?.("change", notify);
+  };
+}
+
+function useMedia(query: string): boolean {
+  const subscribe = useCallback((notify: () => void) => subscribeMedia(query)(notify), [query]);
+  return useSyncExternalStore(
+    subscribe,
+    () => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia(query).matches : false),
+    () => false,
+  );
+}
+
+/** The slide whose centre is closest to the viewport centre: where a snap will settle. */
+export function nearestSlide(centers: number[], viewportCenter: number): number {
+  let best = 0;
+  let bestDistance = Infinity;
+  centers.forEach((c, i) => {
+    const d = Math.abs(c - viewportCenter);
+    if (d < bestDistance) {
+      best = i;
+      bestDistance = d;
+    }
+  });
+  return best;
+}
+
+/** Card width leaves ~14 px of each neighbour visible (22 px edge padding - 8 px gap). */
+const TRACK_VARS = {
+  "--slide": "min(calc(100vw - 44px), 26rem)",
+  paddingInline: "calc((100vw - var(--slide)) / 2)",
+} as CSSProperties;
 
 export function Carousel<T>({
   items,
@@ -27,19 +87,107 @@ export function Carousel<T>({
   getTitle,
   renderActive,
   renderSide,
+  renderPeek,
   index,
   onIndexChange,
 }: CarouselProps<T>) {
   const count = items.length;
+  const mobile = useMedia(MOBILE_QUERY);
+  const reduceMotion = useMedia("(prefers-reduced-motion: reduce)");
   const swipe = useRef<{ x: number; y: number; id: number } | null>(null);
+  const track = useRef<HTMLDivElement>(null);
+  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /**
+   * A programmatic scroll (dots, keys) in flight: a pause on the way is not a decision by
+   * the user. Jumps over more than one card are instant, because Chrome stops a smooth
+   * scroll at the first intermediate `snap-always` card; and `scroll-snap-type` is never
+   * toggled, since restoring it makes Chrome re-snap to a stale target on the next layout.
+   */
+  const heading = useRef<{ index: number; left: number; retries: number } | null>(null);
+  const endTravel = useCallback(() => {
+    heading.current = null;
+  }, []);
   const [announce, setAnnounce] = useState("");
+
+  const announceFor = useCallback(
+    (i: number) => {
+      const item = items[i];
+      if (item) setAnnounce(`Survey ${i + 1} of ${count}: ${getTitle(item)}`);
+    },
+    [items, count, getTitle],
+  );
 
   const go = (next: number) => {
     if (!count) return;
     const wrapped = ((next % count) + count) % count;
     onIndexChange(wrapped);
-    const item = items[wrapped];
-    if (item) setAnnounce(`Survey ${wrapped + 1} of ${count}: ${getTitle(item)}`);
+    announceFor(wrapped);
+  };
+
+  // Phones: keep the scroll position on the current card (dots, keys, hidden buttons).
+  useEffect(() => {
+    const el = track.current;
+    if (!mobile || !el) return;
+    const slide = el.children[index] as HTMLElement | undefined;
+    if (!slide) return;
+    const left = slide.offsetLeft + slide.offsetWidth / 2 - el.clientWidth / 2;
+    if (Math.abs(el.scrollLeft - left) > 2) {
+      const cards = Math.abs(el.scrollLeft - left) / (slide.offsetWidth + 8);
+      const behavior = reduceMotion || cards > 1.5 ? "auto" : "smooth";
+      heading.current = { index, left, retries: 0 };
+      el.scrollTo({ left, behavior });
+    }
+    // Only when the target card changes; the user's own scrolling must not be fought.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, mobile, count]);
+
+  // A resize or rotation re-lays the cards out and the browser may re-snap to a stale card:
+  // put the track back on the current one.
+  const indexRef = useRef(index);
+  useEffect(() => {
+    indexRef.current = index;
+  });
+  useEffect(() => {
+    const el = track.current;
+    if (!mobile || !el || typeof ResizeObserver === "undefined") return;
+    const recenter = () => {
+      const slide = el.children[indexRef.current] as HTMLElement | undefined;
+      if (!slide) return;
+      const left = slide.offsetLeft + slide.offsetWidth / 2 - el.clientWidth / 2;
+      if (Math.abs(el.scrollLeft - left) > 2) el.scrollTo({ left, behavior: "auto" });
+    };
+    const observer = new ResizeObserver(() => requestAnimationFrame(recenter));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [mobile, count]);
+
+  useEffect(() => () => void (settle.current && clearTimeout(settle.current)), []);
+
+  // The current card changes only once the scrolling settles, never mid-drag.
+  const onTrackScroll = () => {
+    if (settle.current) clearTimeout(settle.current);
+    settle.current = setTimeout(() => {
+      const el = track.current;
+      if (!el) return;
+      const centers = [...el.children].map(
+        (c) => (c as HTMLElement).offsetLeft + (c as HTMLElement).offsetWidth / 2,
+      );
+      const next = nearestSlide(centers, el.scrollLeft + el.clientWidth / 2);
+      const travel = heading.current;
+      if (travel) {
+        if (Math.abs(el.scrollLeft - travel.left) <= 2 || next === travel.index) return endTravel();
+        if (travel.retries < 3) {
+          travel.retries += 1; // came to rest short of the target: carry on
+          el.scrollTo({ left: travel.left, behavior: reduceMotion ? "auto" : "smooth" });
+          return;
+        }
+        endTravel(); // give up and follow where the view actually is
+      }
+      if (next !== index) {
+        onIndexChange(next);
+        announceFor(next);
+      }
+    }, 90);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -77,7 +225,30 @@ export function Carousel<T>({
   const next = count > 2 ? items[(index + 1) % count] : count === 2 ? items[(index + 1) % count] : undefined;
   const current = items[index];
   const arrow =
-    "flex size-10 shrink-0 items-center md:size-11 justify-center rounded-full border border-white/40 bg-forest-950/60 text-white backdrop-blur transition hover:border-leaf-300 hover:bg-forest-800 disabled:opacity-40";
+    "flex size-11 shrink-0 items-center justify-center rounded-full border border-white/40 bg-forest-950/60 text-white backdrop-blur transition hover:border-leaf-300 hover:bg-forest-800 disabled:opacity-40";
+
+  const dots = count > 1 && (
+    <div className="mt-6 flex flex-wrap justify-center gap-1" aria-label="Choose a survey">
+      {items.map((item, i) => (
+        <button
+          key={getKey(item)}
+          type="button"
+          onClick={() => go(i)}
+          aria-label={`Go to survey ${i + 1}: ${getTitle(item)}`}
+          aria-current={i === index ? "true" : undefined}
+          className="group flex size-6 items-center justify-center rounded-full"
+        >
+          <span
+            aria-hidden
+            className={cn(
+              "block rounded-full transition-all",
+              i === index ? "size-2.5 bg-leaf-400" : "size-2 bg-white/45 group-hover:bg-white/80",
+            )}
+          />
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     // Arrow keys while focus is inside the carousel (APG carousel pattern); buttons remain the primary controls.
@@ -92,89 +263,109 @@ export function Carousel<T>({
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {announce}
       </p>
-      <div
-        className="relative flex touch-pan-y items-center justify-center gap-3 md:gap-6"
-        onPointerDown={onPointerDown}
-        onPointerUp={onPointerUp}
-        onPointerCancel={() => (swipe.current = null)}
-      >
-        <button
-          type="button"
-          className={cn(arrow, "absolute top-[5.5rem] left-1.5 z-20 sm:top-[6.5rem] md:static")}
-          onClick={() => go(index - 1)}
-          disabled={count < 2}
-          aria-label="Previous survey"
-        >
-          <ChevronLeft aria-hidden className="size-5" />
-        </button>
 
-        {prev && count > 1 && (
-          <button
-            type="button"
-            className="hidden w-56 shrink-0 cursor-pointer text-left transition-transform duration-300 [transform:perspective(1200px)_rotateY(18deg)_scale(0.9)] hover:[transform:perspective(1200px)_rotateY(12deg)_scale(0.92)] lg:block xl:w-64"
-            onClick={() => go(index - 1)}
-            tabIndex={-1}
-            aria-hidden
-          >
-            {renderSide(prev)}
+      {mobile ? (
+        <>
+          {/* Screen-reader alternatives to swiping; visually hidden, so no arrows on screen. */}
+          <button type="button" className="sr-only" onClick={() => go(index - 1)} disabled={count < 2}>
+            Previous survey
           </button>
-        )}
-
-        {current && (
+          <button type="button" className="sr-only" onClick={() => go(index + 1)} disabled={count < 2}>
+            Next survey
+          </button>
           <div
-            role="group"
-            aria-roledescription="slide"
-            aria-label={`Survey ${index + 1} of ${count}`}
-            className="w-full max-w-[25rem] min-w-0"
+            ref={track}
+            data-testid="swipe-track"
+            onScroll={onTrackScroll}
+            onTouchStart={endTravel}
+            onWheel={endTravel}
+            style={TRACK_VARS}
+            className="scrollbar-none relative -mx-4 flex snap-x snap-mandatory items-start gap-2 overflow-x-auto overscroll-x-contain py-2 sm:-mx-6"
           >
-            {renderActive(current)}
+            {items.map((item, i) => (
+              <div
+                key={getKey(item)}
+                role="group"
+                aria-roledescription="slide"
+                aria-label={`Survey ${i + 1} of ${count}`}
+                aria-current={i === index ? "true" : undefined}
+                data-active={i === index ? "true" : undefined}
+                className="w-[var(--slide)] shrink-0 snap-center snap-always"
+              >
+                {i === index || !renderPeek ? renderActive(item) : renderPeek(item)}
+              </div>
+            ))}
           </div>
-        )}
-
-        {next && count > 1 && (
-          <button
-            type="button"
-            className="hidden w-56 shrink-0 cursor-pointer text-left transition-transform duration-300 [transform:perspective(1200px)_rotateY(-18deg)_scale(0.9)] hover:[transform:perspective(1200px)_rotateY(-12deg)_scale(0.92)] lg:block xl:w-64"
-            onClick={() => go(index + 1)}
-            tabIndex={-1}
-            aria-hidden
+          {dots}
+          {count > 1 && (
+            <p className="mt-1 text-center text-xs text-white/60">Swipe left or right to explore surveys</p>
+          )}
+        </>
+      ) : (
+        <>
+          <div
+            className="relative flex touch-pan-y items-center justify-center gap-3 md:gap-6"
+            onPointerDown={onPointerDown}
+            onPointerUp={onPointerUp}
+            onPointerCancel={() => (swipe.current = null)}
           >
-            {renderSide(next)}
-          </button>
-        )}
-
-        <button
-          type="button"
-          className={cn(arrow, "absolute top-[5.5rem] right-1.5 z-20 sm:top-[6.5rem] md:static")}
-          onClick={() => go(index + 1)}
-          disabled={count < 2}
-          aria-label="Next survey"
-        >
-          <ChevronRight aria-hidden className="size-5" />
-        </button>
-      </div>
-
-      {count > 1 && (
-        <div className="mt-6 flex flex-wrap justify-center gap-1" aria-label="Choose a survey">
-          {items.map((item, i) => (
             <button
-              key={getKey(item)}
               type="button"
-              onClick={() => go(i)}
-              aria-label={`Go to survey ${i + 1}: ${getTitle(item)}`}
-              aria-current={i === index ? "true" : undefined}
-              className="group flex size-6 items-center justify-center rounded-full"
+              className={cn(arrow, "md:static")}
+              onClick={() => go(index - 1)}
+              disabled={count < 2}
+              aria-label="Previous survey"
             >
-              <span
-                aria-hidden
-                className={cn(
-                  "block rounded-full transition-all",
-                  i === index ? "size-2.5 bg-leaf-400" : "size-2 bg-white/45 group-hover:bg-white/80",
-                )}
-              />
+              <ChevronLeft aria-hidden className="size-5" />
             </button>
-          ))}
-        </div>
+
+            {prev && count > 1 && (
+              <button
+                type="button"
+                className="hidden w-56 shrink-0 cursor-pointer text-left transition-transform duration-300 [transform:perspective(1200px)_rotateY(18deg)_scale(0.9)] hover:[transform:perspective(1200px)_rotateY(12deg)_scale(0.92)] lg:block xl:w-64"
+                onClick={() => go(index - 1)}
+                tabIndex={-1}
+                aria-hidden
+              >
+                {renderSide(prev)}
+              </button>
+            )}
+
+            {current && (
+              <div
+                role="group"
+                aria-roledescription="slide"
+                aria-label={`Survey ${index + 1} of ${count}`}
+                className="w-full max-w-[25rem] min-w-0"
+              >
+                {renderActive(current)}
+              </div>
+            )}
+
+            {next && count > 1 && (
+              <button
+                type="button"
+                className="hidden w-56 shrink-0 cursor-pointer text-left transition-transform duration-300 [transform:perspective(1200px)_rotateY(-18deg)_scale(0.9)] hover:[transform:perspective(1200px)_rotateY(-12deg)_scale(0.92)] lg:block xl:w-64"
+                onClick={() => go(index + 1)}
+                tabIndex={-1}
+                aria-hidden
+              >
+                {renderSide(next)}
+              </button>
+            )}
+
+            <button
+              type="button"
+              className={cn(arrow, "md:static")}
+              onClick={() => go(index + 1)}
+              disabled={count < 2}
+              aria-label="Next survey"
+            >
+              <ChevronRight aria-hidden className="size-5" />
+            </button>
+          </div>
+          {dots}
+        </>
       )}
     </div>
   );

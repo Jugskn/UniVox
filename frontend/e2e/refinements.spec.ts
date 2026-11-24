@@ -133,9 +133,11 @@ test("mobile carousel card uses most of the screen width", async ({ browser }) =
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
   const page = await ctx.newPage();
   await page.goto("/");
-  const slide = page.getByRole("region", { name: "Open and upcoming surveys" }).getByRole("group");
+  const slide = page
+    .getByRole("region", { name: "Open and upcoming surveys" })
+    .locator("[data-active='true']");
   await expect(slide).toBeVisible();
   const box = (await slide.boundingBox())!;
-  expect(box.width).toBeGreaterThanOrEqual(340);
+  expect(box.width).toBeGreaterThanOrEqual(344);
   await ctx.close();
 });

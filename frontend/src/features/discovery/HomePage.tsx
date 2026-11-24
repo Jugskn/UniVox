@@ -12,7 +12,7 @@ import { useAuth } from "@/auth/AuthProvider";
 import { ButtonLink } from "@/components/ui/Button";
 import { EmptyState, ErrorState, PageLoader } from "@/components/ui/Feedback";
 import { Carousel } from "./Carousel";
-import { ActiveSurveyCard, SideSurveyCard } from "./SurveyCards";
+import { ActiveSurveyCard, PeekSurveyCard, SideSurveyCard } from "./SurveyCards";
 
 export function HomePage() {
   const { me, viewerKey } = useAuth();
@@ -73,6 +73,7 @@ export function HomePage() {
           getTitle={(s) => s.title}
           renderActive={(s) => <ActiveSurveyCard survey={s} />}
           renderSide={(s) => <SideSurveyCard survey={s} />}
+          renderPeek={(s) => <PeekSurveyCard survey={s} />}
         />
       )}
     </div>

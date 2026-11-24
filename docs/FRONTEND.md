@@ -101,6 +101,37 @@ frontend/
 - A 403 `results_not_available` is now only seen where the client cannot know in advance
   (e.g. a creator opening a survey of another organization). The API contract is unchanged.
 
+## Survey carousel (M4.23)
+
+`features/discovery/Carousel.tsx` has two renderings chosen by a media query (`max-width: 767px`):
+
+- **md and up (desktop): unchanged** — one live card, tilted neighbours at lg and up, arrow
+  buttons, dots, Left/Right/Home/End, optional pointer swipe on touch laptops.
+- **Phones: native horizontal swipe.** A scroll-snap track (`snap-x snap-mandatory`,
+  `snap-always` on every card, `overscroll-x-contain`): the card follows the finger, the browser
+  snaps to exactly one card, vertical page scrolling is untouched, and the browser cancels the
+  click that would follow a drag, so swiping never opens a survey while taps on a card, its
+  button or its links do. Card width is `min(100vw - 44px, 26rem)` with 22 px edge padding and
+  an 8 px gap, so **14 px of each neighbour** shows (276 px card at 320, 346 px at 390). The
+  current card is the one nearest the track centre once scrolling has settled for 90 ms (never
+  mid-drag; past the halfway point), so nothing is committed by a short drag. There are **no arrow
+  buttons**; alternatives are the pagination dots, Left/Right/Home/End, and two visually hidden
+  Previous/Next buttons for screen readers. Changes are announced politely. A hint "Swipe left
+  or right to explore surveys" sits under the dots. Under `prefers-reduced-motion`
+  programmatic moves (dots, keys) scroll instantly. Swiping stops at the first and last survey
+  (no wrap); keyboard and the hidden buttons wrap, as on desktop.
+- **Programmatic moves (dots, keys).** One card away scrolls smoothly; further jumps are
+  instant, because Chrome stops a smooth scroll at the first intermediate `snap-always`
+  card. While such a move is travelling, a pause is not treated as a decision (it resumes, up
+  to three times); a touch or wheel cancels it. `scroll-snap-type` is never toggled. A
+  `ResizeObserver` puts the track back on the current card after a resize or rotation, because
+  the browser can otherwise re-snap to a stale card.
+- Cards at the ends have a neighbour on one side only (first: right; last: left).
+- **Requests.** Only the current card is `ActiveSurveyCard` (live results, subscription after the
+  350 ms delay, known-denial short-circuit). Neighbours are `PeekSurveyCard`: the same card with
+  no results hook, so no REST request and no socket for adjacent cards. The card swaps to the
+  live version when the scroll settles.
+
 ## Creator preview (M4.21)
 
 `features/creator/PreviewQuestionnaire.tsx` runs the participant's `QuestionField` and

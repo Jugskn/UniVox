@@ -237,3 +237,73 @@ acceptance data: set `E2E_PROJECT` and the ports first (or `E2E_SKIP_RESET=1`).*
    review, finish; confirm no new response appears in results or My Responses.
 3. Check `/`, `/browse` and creator/admin screens at 390 and 320 px (DevTools device mode).
 4. Optional: `npm test`, `npm run lint`, `npm run typecheck`.
+
+## 10. Mobile swipe carousel and final backend regression (M4.23)
+
+Status: **Phase 4 is still awaiting final owner acceptance.**
+
+### 10.1 What changed
+
+Owner-approved design: below 768 px the carousel is a native horizontal scroll-snap track
+(see `docs/FRONTEND.md`, "Survey carousel"). The card follows the finger and snaps one card
+at a time; 14 px of each neighbour is visible (card = `min(100vw - 44px, 26rem)`: 276 px at
+320, 346 px at 390); arrows are gone (screen-reader-only Previous/Next buttons remain);
+dots, a "Swipe left or right to explore surveys" hint, keyboard and reduced-motion support
+are kept. Only the current card is live (`ActiveSurveyCard`); neighbours are request-free
+`PeekSurveyCard`s. Desktop (768 px and up) is unchanged.
+
+Defects found and fixed while testing it:
+1. A smooth programmatic scroll (a dot several cards away) stopped at an intermediate card;
+   a settle handler then left the view and the index disagreeing. Now: instant jumps over
+   more than one card, guarded one-card smooth moves with retry, touch cancels.
+2. Chrome re-snapped to a stale card after a layout change (found by a full-page screenshot
+   resizing the viewport). A `ResizeObserver` now re-centres the current card.
+
+### 10.2 Backend regression (standard configuration)
+
+Effective settings verified before the run: `DJANGO_SETTINGS_MODULE=config.settings.test`,
+`UNIVOX_RESULTS_NOTIFY_COALESCE_SECONDS=2.0` passed to the container (the e2e compose value
+`0` overridden). Note: `config.settings.test` itself sets `NOTIFY_COALESCE_SECONDS: 0.0`
+for the global default, and `test_notifications_are_coalesced` sets its own value; the
+earlier failure only occurred with the e2e container's environment and a different settings
+module, and no test or production code was changed to accommodate it.
+
+| Check | Result |
+|---|---|
+| `pytest --cov` | **995 passed**, 0 failed, 500 s, coverage **96 %** (5572 statements, 174 missed) |
+| `ruff check .` / `ruff format --check .` | All checks passed / 159 files formatted |
+| `makemigrations --check --dry-run` | No changes detected |
+| `spectacular --validate --fail-on-warn` | Passed (exit 0) |
+
+This supersedes the "994 passed, 1 failed" line in §9.5 (that run used the e2e overrides).
+
+### 10.3 Frontend and browser results
+
+- Vitest: **106 passed** (18 files; +12: 10 in `CarouselMobile.test.tsx`, covering swipe
+  next/previous, settle thresholds, peeks, no arrows, vertical scrolling not captured, dots,
+  reduced motion, tap not navigating, travel guard, desktop unchanged, `nearestSlide`).
+- Playwright (isolated `univox-e2e-r4`, reset first): **22 passed** (17 desktop-project,
+  5 mobile-project) in one run; the mobile carousel tests then passed 5/5 repeated runs. New
+  mobile tests use real touch input (CDP `touchStart/touchMove/touchEnd`): @320 and @390
+  swipe left/right, boundary at card 1, 12–16 px peek, card width, no visible arrow
+  buttons, dots, vertical scroll over a card, only the current card requests results,
+  fast swiping gives no 403 and no WebSocket warning; a swipe starting on a button does not
+  open the survey; a tap does; desktop arrows and neighbours unchanged; no horizontal
+  overflow at 320 and 390 for visitor, participant, creator and administrator screens.
+- `tsc`, ESLint, Prettier, production build clean; `npm audit`: 0 vulnerabilities.
+- Screenshots (inspected): `docs/screenshots/phase4-carousel/mobile-320-card1.png`,
+  `mobile-320-card2.png`, `mobile-390-card1.png`, `mobile-390-card2.png`, `desktop.png`.
+
+### 10.4 Limitations and caveats
+
+- Synthetic-touch artifact (not confirmed as a product defect): in Chrome with CDP-synthesized
+  flicks, a tap issued after several quick swipes plus a dot jump made the track advance two
+  cards instead of opening the survey. A mouse click, a tap without prior flicks, and a tap
+  after any further drag all behave correctly, so the browser tests tap on a fresh page. It was
+  not reproduced with a real finger; please try "swipe several cards, tap a dot, tap the
+  button" on a real phone or in DevTools device mode.
+- The first card has no left peek and the last no right peek (nothing there to show).
+- Swiping does not wrap around; keys, dots and the hidden buttons do.
+- Test method: Chrome (Chromium) only; no iOS Safari or Firefox run; no screen-reader session.
+- The `univox-e2e-r4` stack and a Vite server on port 5175 may still be running.
+  Remove with the `down -v` command in the README only for the r4 project.

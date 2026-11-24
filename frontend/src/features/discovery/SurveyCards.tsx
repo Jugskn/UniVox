@@ -2,7 +2,7 @@ import { BadgeCheck, CalendarDays, ListChecks, Users } from "lucide-react";
 import { Link } from "react-router";
 
 import { surveysApi } from "@/api/endpoints";
-import type { PublicSurvey, QuestionResult } from "@/api/types";
+import type { PublicSurvey, QuestionResult, ResultsDocument } from "@/api/types";
 import { useAuth } from "@/auth/AuthProvider";
 import { GlassStatusPill } from "@/components/ui/Badge";
 import { useLiveResults } from "@/features/results/useLiveResults";
@@ -55,7 +55,10 @@ function firstChoiceQuestion(questions: QuestionResult[]): QuestionResult | unde
   );
 }
 
-/** The main carousel card. It previews released results live, like the reference. */
+/**
+ * The main carousel card. It previews released results live, like the reference. Only this
+ * card subscribes: phones render the neighbouring cards as `PeekSurveyCard` (no requests).
+ */
 export function ActiveSurveyCard({ survey }: { survey: PublicSurvey }) {
   const { me, viewerKey, isCreator, isAdmin } = useAuth();
   const knownDenial = resultsKnownDenial(survey, { signedIn: Boolean(me), isCreator, isAdmin });
@@ -66,7 +69,16 @@ export function ActiveSurveyCard({ survey }: { survey: PublicSurvey }) {
     knownDenial,
     connectDelayMs: 350,
   });
-  const doc = live.doc && !live.doc.suppressed ? live.doc : null;
+  return <SurveyCardView survey={survey} results={live.doc} />;
+}
+
+/** The same card without live results: for neighbours on phones. Makes no request. */
+export function PeekSurveyCard({ survey }: { survey: PublicSurvey }) {
+  return <SurveyCardView survey={survey} results={null} />;
+}
+
+function SurveyCardView({ survey, results }: { survey: PublicSurvey; results: ResultsDocument | null }) {
+  const doc = results && !results.suppressed ? results : null;
   const preview = doc ? firstChoiceQuestion(doc.questions) : undefined;
   const range = formatRange(survey.starts_at, survey.ends_at);
   const participation = survey.viewer_participation;
@@ -124,9 +136,9 @@ export function ActiveSurveyCard({ survey }: { survey: PublicSurvey }) {
           <div className="space-y-2 text-sm text-white/85">
             {survey.description && <p className="line-clamp-3">{survey.description}</p>}
             <p className="text-xs text-white/65">{survey.eligibility.label}</p>
-            {live.doc?.suppressed && (
+            {results?.suppressed && (
               <p className="text-xs text-white/65">
-                Results are withheld until at least {live.doc.respondents.minimum} people respond.
+                Results are withheld until at least {results.respondents.minimum} people respond.
               </p>
             )}
           </div>
