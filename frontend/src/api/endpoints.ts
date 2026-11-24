@@ -16,6 +16,7 @@ import type {
   College,
   CreatorQuestion,
   CreatorSurvey,
+  GeneratedSurvey,
   CreatorTextItem,
   ImportResult,
   MaintenanceRun,
@@ -31,6 +32,7 @@ import type {
   Readiness,
   Representative,
   ResultsDocument,
+  SurveyLanguage,
   SurveyRemoval,
   TeamMember,
   ViewerEligibility,
@@ -155,6 +157,17 @@ export const creatorApi = {
       query: { question, page, page_size: 20 },
       ...o,
     }),
+};
+
+/** GENES: returns an unsaved AI draft; nothing is created until the creator accepts it. */
+export const genesApi = {
+  generate: (body: {
+    organization: string;
+    prompt: string;
+    question_count: number;
+    language: SurveyLanguage;
+    audience: string;
+  }) => api<GeneratedSurvey>("/creator/surveys/generate/", { method: "POST", body }),
 };
 
 // --- Administration ---------------------------------------------------------------------------
