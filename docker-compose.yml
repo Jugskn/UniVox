@@ -11,6 +11,8 @@ x-api-env: &api-env
   UNIVOX_PARTICIPATION_GUARD_KEY: ${UNIVOX_PARTICIPATION_GUARD_KEY:-dev-insecure-guard-key-change-me}
   UNIVOX_OTP_HASH_KEY: ${UNIVOX_OTP_HASH_KEY:-dev-insecure-otp-key-change-me}
   UNIVOX_RESPONDENT_KEY_SECRET: ${UNIVOX_RESPONDENT_KEY_SECRET:-dev-insecure-respondent-key-change-me}
+  # D-036 (approved): AFTER_PARTICIPATION access until the 4-year archive end (from closure).
+  UNIVOX_RESULTS_ENTITLEMENT_RETENTION_DAYS: ${UNIVOX_RESULTS_ENTITLEMENT_RETENTION_DAYS:-1461}
   # Shared cache (throttling) and Channels layer (D-022). Internal network only.
   REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
   DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,api}

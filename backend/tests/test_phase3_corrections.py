@@ -165,7 +165,7 @@ def close_and_expire_records(results_env, survey, days=31):
     cleanup("--task", "participation-records")
 
 
-def enable(settings, days=365 * 4):
+def enable(settings, days=1461):
     settings.UNIVOX_RESULTS = {**settings.UNIVOX_RESULTS, "ENTITLEMENT_RETENTION_DAYS": days}
 
 
@@ -176,7 +176,8 @@ def test_participant_access_before_the_records_deadline(results_env, after_parti
     assert results(results_env.make_user(), survey).status_code == 403
 
 
-def test_disabled_by_default_access_ends_with_the_records(results_env, after_participation):
+def test_setting_zero_disables_entitlements(results_env, after_participation, settings):
+    enable(settings, 0)
     survey, people = after_participation
     close_and_expire_records(results_env, survey)
     assert ResultsEntitlement.objects.count() == 0  # nothing retained without approval
@@ -471,3 +472,101 @@ def test_five_to_four_transition_is_announced_without_a_count(results_env):
     assert body["suppressed"] is True and body["respondents"]["count"] is None
     submit(results_env.make_user(), survey)
     assert notify.current_version(survey) != second  # released again: a new version
+
+
+# --- D-036 activation (approved 2026-11-24): archive-bound expiry -------------------------------
+
+
+def test_approved_default_is_active_and_bound_to_the_archive(results_env, after_participation):
+    from django.conf import settings as live
+
+    assert live.UNIVOX_RESULTS["ENTITLEMENT_RETENTION_DAYS"] == 1461  # no override here
+    survey, people = after_participation
+    close_and_expire_records(results_env, survey)
+    survey.refresh_from_db()
+    expiries = set(
+        ResultsEntitlement.objects.filter(survey=survey).values_list("expires_at", flat=True)
+    )
+    assert expiries == {survey.archive_until}
+    assert survey.archive_until == survey.closed_at.replace(year=survey.closed_at.year + 4)
+    assert results(people[0], survey).status_code == 200  # access after the 30-day cleanup
+
+
+@pytest.mark.parametrize(
+    "closed,archive_end",
+    [
+        ("2028-02-29T10:00:00+00:00", "2032-02-29T10:00:00+00:00"),  # leap day to leap day
+        ("2096-02-29T10:00:00+00:00", "2100-02-28T10:00:00+00:00"),  # 2100 has no 29 Feb
+        ("2027-03-01T00:00:00+00:00", "2031-03-01T00:00:00+00:00"),  # span with a leap day
+        ("2029-12-31T23:59:59+00:00", "2033-12-31T23:59:59+00:00"),
+        ("2028-02-28T08:00:00+00:00", "2032-02-28T08:00:00+00:00"),
+    ],
+)
+def test_expiry_never_outlives_the_archive_across_leap_years(results_env, closed, archive_end):
+    from datetime import datetime
+
+    from apps.responses.retention import participation_records
+
+    closed_at = datetime.fromisoformat(closed)
+    survey = full_survey(
+        results_env.org,
+        results_env.creator,
+        title=f"Leap {closed}",
+        results_timing=ResultsTiming.AFTER_PARTICIPATION,
+    )
+    for _ in range(5):
+        submit(results_env.make_user(), survey)
+    Survey.objects.filter(pk=survey.pk).update(
+        status="CLOSED",
+        close_kind="MANUAL",
+        published_at=closed_at - timedelta(days=3),
+        starts_at=closed_at - timedelta(days=3),
+        activated_at=closed_at - timedelta(days=3),
+        closed_at=closed_at,
+    )
+    # Records are deleted 31 days after closure, or much later: the expiry never moves.
+    for delay in (31, 400):
+        participation_records(closed_at + timedelta(days=delay), dry_run=False)
+    expiries = set(
+        ResultsEntitlement.objects.filter(survey=survey).values_list("expires_at", flat=True)
+    )
+    assert expiries == {datetime.fromisoformat(archive_end)}
+    assert all(e <= closed_at + timedelta(days=1461) for e in expiries)
+
+
+def test_late_cleanup_does_not_extend_or_create_expired_entitlements(results_env):
+    """Expiry is measured from closure, not from the day the records are deleted."""
+    from apps.responses.retention import participation_records
+
+    survey = full_survey(
+        results_env.org,
+        results_env.creator,
+        title="Very late cleanup",
+        results_timing=ResultsTiming.AFTER_PARTICIPATION,
+    )
+    for _ in range(5):
+        submit(results_env.make_user(), survey)
+    survey_services.close(actor=results_env.creator, survey_id=survey.pk)
+    survey.refresh_from_db()
+    participation_records(survey.archive_until + timedelta(days=1), dry_run=False)
+    assert not ResultsEntitlement.objects.filter(survey=survey).exists()  # already past end
+    assert not Submission.objects.filter(survey=survey, respondent_key__isnull=False).exists()
+
+
+def test_historical_surveys_already_cleaned_get_no_entitlements(results_env, settings):
+    """Participation records deleted before activation are gone: nothing is restored."""
+    enable(settings, 0)
+    survey = full_survey(
+        results_env.org,
+        results_env.creator,
+        title="Cleaned before D-036",
+        results_timing=ResultsTiming.AFTER_PARTICIPATION,
+    )
+    people = [results_env.make_user() for _ in range(5)]
+    for person in people:
+        submit(person, survey)
+    close_and_expire_records(results_env, survey)
+    enable(settings, 1461)  # activation afterwards
+    cleanup("--task", "participation-records")
+    assert not ResultsEntitlement.objects.filter(survey=survey).exists()
+    assert results(people[0], survey).status_code == 403

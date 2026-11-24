@@ -285,9 +285,10 @@ class ResultsEntitlement(models.Model):
     It holds a keyed value derived from the respondent key just before that key is erased,
     so it identifies nobody by itself and points to no submission or answer. Only the
     account's own salt and the server secret can recompute it (to answer "may I see these
-    results?"). Account withdrawal deletes it. Rows are written only while
-    ``UNIVOX_RESULTS["ENTITLEMENT_RETENTION_DAYS"]`` is above zero, which awaits the
-    owner's approval of a retention period; the default is 0 (disabled).
+    results?"). Account withdrawal deletes it. Retention (D-036, approved 2026-11-24): until
+    the end of the four-year closed-survey archive, measured from closure
+    (``ENTITLEMENT_RETENTION_DAYS`` = 1461, capped at ``Survey.archive_until``). Setting it
+    to 0 stops new entitlements.
     """
 
     survey = models.ForeignKey(Survey, on_delete=models.PROTECT, related_name="+")

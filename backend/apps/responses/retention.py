@@ -146,11 +146,12 @@ def _write_entitlements(survey, now) -> int:
         or survey.status == SurveyStatus.REMOVED
     ):
         return 0
-    end = _window_end(survey) or now
-    expires = end + timedelta(days=days)
-    archive_end = survey.archive_until
-    if archive_end is not None:
-        expires = min(expires, archive_end)  # never beyond the closed-survey archive
+    archive_end = survey.archive_until  # closure + 4 years (29 Feb -> 28 Feb)
+    if archive_end is None:
+        return 0  # no recorded closure, so no archive bound: never write unbounded rows
+    # Measured from closure, never from today; the archive end is a hard upper bound. With
+    # the approved 1461 days (>= four calendar years) the expiry is exactly the archive end.
+    expires = min(survey.closed_at + timedelta(days=days), archive_end)
     if expires <= now:
         return 0
     rows = [

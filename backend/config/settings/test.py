@@ -21,5 +21,5 @@ CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}
 UNIVOX_RESULTS = {
     "MIN_RESPONDENTS": 5,
     "NOTIFY_COALESCE_SECONDS": 0.0,
-    "ENTITLEMENT_RETENTION_DAYS": 0,  # the production default (disabled, D-036)
+    "ENTITLEMENT_RETENTION_DAYS": 1461,  # the approved default (D-036)
 }

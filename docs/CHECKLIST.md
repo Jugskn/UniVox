@@ -413,3 +413,12 @@ creator endpoint and administrator endpoint: below five no number at all is rele
 
 **Acceptance:** `tests/test_phase3_corrections.py` and the new realtime test pass; full
 suite, Ruff, migration check, OpenAPI and E2E (46/46) pass; owner acceptance pending.
+
+## M3.19 — D-036 retention activation (2026-11-24) `[~]`
+- [x] `UNIVOX_RESULTS_ENTITLEMENT_RETENTION_DAYS = 1461` in settings, Compose and
+      `.env.example`; expiry = archive end measured from closure, never from creation.
+- [x] No entitlement without a recorded closure; late cleanup neither extends nor creates
+      expired rows; historical, already-cleaned surveys get nothing restored.
+- [x] Tests: approved default active, archive-bound expiry, leap years (2028→2032,
+      2096→2100), late cleanup, historical surveys; withdrawal, removal, audience and
+      threshold tests now run under the approved default. D-034 unchanged.

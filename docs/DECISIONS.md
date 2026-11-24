@@ -341,7 +341,7 @@ speaks of "a stable institutional identifier"; the owner asked for verification.
   unchanged. Nothing is migrated, regenerated or deleted. The existing rotation support
   (`*_PREVIOUS`) covers both kinds.
 
-## D-036 AFTER_PARTICIPATION results entitlements — Approved in principle (2026-11-24); retention period pending
+## D-036 AFTER_PARTICIPATION results entitlements — Approved (2026-11-24), retention period approved the same day
 *History:* Phase 3 removed participants' access to `AFTER_PARTICIPATION` results 30 days
 after closure, when participation records are deleted. D-031 sets no such expiry.
 - When participation records are deleted (30 days after a survey's end, D-013, unchanged),
@@ -353,11 +353,20 @@ after closure, when participation records are deleted. D-031 sets no such expiry
 - It only satisfies the "after participation" timing. Audience, the five-respondent
   threshold and removal rules apply as before. Account withdrawal deletes it. Removed
   surveys and expired rows are purged by the `results-entitlements` retention task.
-- **Retention period: pending owner approval.** It is configured by
-  `UNIVOX_RESULTS_ENTITLEMENT_RETENTION_DAYS`, which defaults to **0 (disabled)**. While it
-  is 0, no entitlement is written and behaviour is unchanged. Proposed: the end of the
-  four-year closed-survey archive; any configured value is capped at that archive end.
-  Activating it needs an explicit approval of the duration.
+- **Retention period — Approved (2026-11-24):** until the end of the four-year
+  closed-survey archive, **measured from survey closure** (`Survey.archive_until`: closure
+  + 4 calendar years; a 29 February closure ends on 28 February when the target year has
+  none). `UNIVOX_RESULTS_ENTITLEMENT_RETENTION_DAYS = 1461` (the default, also set in
+  Compose and `.env.example`) is never shorter than four calendar years, and every expiry
+  is capped at the archive end, so the effective expiry is exactly the archive end. It is
+  never counted from the day the entitlement is written. Without a recorded closure no
+  entitlement is written. `0` disables new entitlements.
+  *History:* first recorded as "approved in principle; retention period pending" with the
+  setting disabled (0).
+- **Historical surveys:** surveys whose participation records were deleted before
+  activation have no respondent keys left, so no entitlement can be created for them and
+  nothing is restored. Their participants no longer see `AFTER_PARTICIPATION` results;
+  creators and administrators keep oversight.
 
 ## D-037 Public text moderation — Approved (2026-11-24)
 - Only administrators approve or reject text intended for public display. Survey creators
@@ -385,7 +394,8 @@ after closure, when participation records are deleted. D-031 sets no such expiry
   idempotent; the active and closed rules (D-027) and snapshots are unchanged. Withdrawals
   are not audited per person.
 
-D-034 was **reaffirmed on 2026-11-24**: revocation-cancelled drafts are kept, with marker,
+D-034 was **reaffirmed on 2026-11-24** (twice, the second time with the D-036 retention
+approval): revocation-cancelled drafts are kept, with marker,
 reason and original schedule, until a final retention period is approved. Neither
 `retention_cleanup` nor `run_maintenance` deletes them.
 
@@ -513,7 +523,6 @@ D-012, D-013, D-022, D-026, D-027, D-029, D-030, D-031, D-033). The items once m
 |---|---|---|
 | D-020 | Production OTP email provider (free tier, no payment method) | Phase 7 (dev uses a mock) |
 | — | Final retention period for drafts cancelled by revocation (D-034) | Before such drafts may be cleaned up |
-| — | Retention period of AFTER_PARTICIPATION results entitlements (D-036; proposed: the 4-year archive end) | Before `UNIVOX_RESULTS_ENTITLEMENT_RETENTION_DAYS` is set above 0 |
 | — | Reopening a closed survey and restoring a removed one (deferred since Phase 2) | Before either is built |
 
 D-023, D-024, D-025, D-027 and D-028 were approved on 2026-11-23, and D-022, D-026, D-029,

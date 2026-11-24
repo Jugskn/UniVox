@@ -393,7 +393,7 @@ weak, placeholder or reused keys, or with an empty or wildcard `DJANGO_ALLOWED_H
 | `UNIVOX_THROTTLE_RESPONSES_USER`, `UNIVOX_THROTTLE_RESPONSES_IP` | Submission throttles (60/hour per account, 300/hour per IP). |
 | `UNIVOX_REDIS_SOCKET_TIMEOUT_SECONDS`, `UNIVOX_REDIS_RETRY_SECONDS` | Redis connect timeout (1 s) and circuit-breaker pause after a failure (30 s). |
 | `UNIVOX_MAINTENANCE_RETENTION_INTERVAL_SECONDS` | How often `run_maintenance` runs retention (1 day). |
-| `UNIVOX_RESULTS_ENTITLEMENT_RETENTION_DAYS` | D-036 results entitlements for `AFTER_PARTICIPATION` surveys after participation records are deleted. **0 = disabled (default)** until the owner approves a retention period; any value is capped at the 4-year archive end. |
+| `UNIVOX_RESULTS_ENTITLEMENT_RETENTION_DAYS` | D-036 (approved): `AFTER_PARTICIPATION` results entitlements after participation records are deleted. **1461 (default and Compose)** = until the 4-year archive end measured from closure; every expiry is capped there. `0` disables new entitlements. |
 | `DATABASE_URL` | PostgreSQL URL (Compose builds it from `POSTGRES_*`). |
 | `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `CSRF_TRUSTED_ORIGINS` | Explicit comma-separated allow-lists. |
 | `UNIVOX_RETENTION_*`, `UNIVOX_OTP_*`, `UNIVOX_THROTTLE_*`, `UNIVOX_CSV_IMPORT_*` | Policy knobs. Defaults follow D-013 and `docs/API.md`. |
@@ -417,8 +417,9 @@ weak, placeholder or reused keys, or with an empty or wildcard `DJANGO_ALLOWED_H
   English, Filipino and Cebuano; a moderator still decides, and approval never claims
   anonymity.
   Private text shown to creators has identifiers redacted, but is not anonymous (D-038).
-- **`AFTER_PARTICIPATION` access ends 30 days after closure** while D-036 entitlements are
-  disabled (pending approval of their retention period).
+- **`AFTER_PARTICIPATION` access** lasts until the 4-year archive end through D-036
+  entitlements; surveys whose participation records were deleted before activation have
+  none, and nothing is restored for them.
 - Real OTP email delivery is not implemented: development uses file-based mock email.
   The production provider is pending (D-020).
 - The CI workflow exists but has never run on GitHub: there is no repository or runner yet.

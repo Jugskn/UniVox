@@ -118,7 +118,7 @@ card has the new `viewer_participation` field.
 |---|---|---|
 | R-17 | Live results reveal how counts changed between two refreshes (differencing), and a unanimous small question reveals each answer (homogeneity); there is no cell-level suppression | D-029 is a minimum; consider `AFTER_CLOSING` for sensitive topics, or a higher `UNIVOX_RESULTS_MIN_RESPONDENTS` |
 | R-18 | Whoever holds both HMAC secrets and the database can link answers to accounts | Secrets only in the host secret store; documented in D-012 defaults |
-| R-19 | `AFTER_PARTICIPATION` results became creator/admin-only once participation records were deleted | **Addressed by D-036** (entitlements); still applies until its retention period is approved and `UNIVOX_RESULTS_ENTITLEMENT_RETENTION_DAYS` is set |
+| R-19 | `AFTER_PARTICIPATION` results became creator/admin-only once participation records were deleted | **Resolved:** D-036 entitlements active (1461 days, capped at the archive end); surveys cleaned before activation cannot be restored |
 | R-20 | Creators read raw `PRIVATE` text; administrators moderate public text | **Resolved:** approved as D-037 and D-038 (with redaction) |
 | R-21 | Per-event re-authorization costs database queries per connection; no WebSocket connection cap | Campus scale is fine; add a proxy connection limit in Phase 7 |
 | R-22 | Production Redis and scheduler hosts are not chosen (D-022, D-030) | Phase 7; `univox.I002` reports a missing Redis |
@@ -135,7 +135,7 @@ now has an approved mechanism (D-030) and an extended command, with the host sti
 |---|---|---|---|
 | A — public moderation, administrators only (D-037) | correct | none (verified) | creator approve/reject → 403; queue admin-only (matrix); identifiers block approval |
 | B — private text (D-038) | partly | identifiers and likely names redacted (`redacted[]` per item); after closure the held texts must also number ≥5 | redaction, question threshold, live count after withdrawal, former/unrelated/admin/public refused, gone after 30-day retention |
-| C — AFTER_PARTICIPATION entitlements (D-036) | access ended at 30 days | `ResultsEntitlement` (survey, keyed value, day, expiry) written at record deletion from the respondent key, before the key is erased; deleted with the account; purged on expiry/removal; capped at the archive end; **disabled by default** | 11 tests incl. disabled default, enabled access, no linkage, audience and threshold kept, withdrawal, expiry, removal, cap |
+| C — AFTER_PARTICIPATION entitlements (D-036) | access ended at 30 days | `ResultsEntitlement` (survey, keyed value, day, expiry) written at record deletion from the respondent key, before the key is erased; deleted with the account; purged on expiry/removal; capped at the archive end; disabled by default at first, **activated by §8** | 11 tests incl. disabled default, enabled access, no linkage, audience and threshold kept, withdrawal, expiry, removal, cap |
 | D — `WITHDRAW` confirmation (D-039) | correct, lenient message | exact, case-sensitive word; message explains permanence | 5 wrong inputs refused; E2E 4c |
 | E — D-034 drafts | correct | none | `run_maintenance --task retention --force` twice keeps them |
 | F — guard identifier (D-035) | email-based (matches approved architecture) | additional university-ID guard; legacy rows untouched | normalization, replaced-record scenario, legacy compatibility, rotation, no guard in API bodies |
@@ -161,3 +161,20 @@ invalidation and `no-store` headers limit, not remove, this. Stronger options ne
 change (for example `AFTER_CLOSING` for sensitive surveys, or a higher threshold).
 Permission changes reach an open socket at its next event, not instantly; REST always
 re-checks.
+
+
+## 8. D-036 retention activation (2026-11-24)
+
+The owner approved keeping `AFTER_PARTICIPATION` results access until the end of the
+four-year closed-survey archive, measured from closure.
+
+| Item | Result |
+|---|---|
+| Configuration | `UNIVOX_RESULTS_ENTITLEMENT_RETENTION_DAYS = 1461` (settings default, `docker-compose.yml`, `.env.example`); the running dev settings report 1461 |
+| Effective expiry | `min(closure + 1461 days, Survey.archive_until)` = exactly closure + 4 calendar years; never counted from creation; no entitlement without a recorded closure |
+| Leap years | closure 2028-02-29 → 2032-02-29; 2096-02-29 → 2100-02-28; 2027-03-01 → 2031-03-01; cleanup 31 or 400 days after closure gives the same expiry |
+| Late cleanup | after the archive end: no entitlement, keys still erased |
+| Historical surveys | records already deleted before activation: no entitlement, nothing restored (tested) |
+| Unchanged | 30-day raw-text and participation-record cleanup, account-withdrawal deletion, removal purge, audience rules, five-respondent suppression, no respondent-to-answer mapping, D-034 exemption |
+| Suite | **985 passed, 95.88 % coverage** |
+| Checks | Ruff clean; `makemigrations --check` no changes (no migration needed); OpenAPI 0 warnings; system check clean; deploy check exit 0; pip-audit no known vulnerabilities; hygiene passed |

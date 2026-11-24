@@ -437,7 +437,7 @@ audited per person.
 | Viewer | LIVE | AFTER_PARTICIPATION | AFTER_CLOSING |
 |---|---|---|---|
 | Visitor (audience `EVERYONE`) | while active and after | never | after closure |
-| Eligible member (`EVERYONE` or `ELIGIBLE_MEMBERS`) | while active and after | after their own counted submission, also after closure (D-031). After the 30-day participation-record deletion only through a results entitlement (D-036), **currently disabled** pending approval of its retention period, so access ends then | after closure |
+| Eligible member (`EVERYONE` or `ELIGIBLE_MEMBERS`) | while active and after | after their own counted submission, also after closure (D-031). After the 30-day participation-record deletion through a results entitlement (D-036), until the end of the 4-year archive measured from closure. Surveys cleaned before activation have no entitlements | after closure |
 | Ineligible member (`ELIGIBLE_MEMBERS`) | never | never | never |
 | Members and visitors (`CREATORS_AND_ADMINS`) | never | never | never |
 | Active creator of the organization | always once opened (oversight) | same | same |

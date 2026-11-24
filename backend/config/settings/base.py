@@ -346,10 +346,11 @@ UNIVOX_RESULTS = {
     "MIN_RESPONDENTS": max(5, env_int("UNIVOX_RESULTS_MIN_RESPONDENTS", 5)),
     # Each WebSocket connection sends at most one notification per window (trailing edge).
     "NOTIFY_COALESCE_SECONDS": float(env("UNIVOX_RESULTS_NOTIFY_COALESCE_SECONDS", "2.0")),
-    # D-036: days after a survey's end that AFTER_PARTICIPATION results entitlements are kept
-    # once participation records are deleted. 0 = disabled: the retention period awaits the
-    # owner's approval (proposed: the 4-year closed-survey archive, which also caps it).
-    "ENTITLEMENT_RETENTION_DAYS": env_int("UNIVOX_RESULTS_ENTITLEMENT_RETENTION_DAYS", 0),
+    # D-036 (approved 2026-11-24): AFTER_PARTICIPATION results entitlements are kept until
+    # the end of the four-year closed-survey archive, measured from closure. 1461 days is
+    # never shorter than four calendar years, and every expiry is capped at the survey's
+    # archive end, so the effective expiry is exactly closure + 4 years. 0 = disabled.
+    "ENTITLEMENT_RETENTION_DAYS": env_int("UNIVOX_RESULTS_ENTITLEMENT_RETENTION_DAYS", 1461),
 }
 # Browser origins allowed to open WebSockets. Defaults to the CSRF trusted origins. There
 # is no wildcard: a missing or unlisted Origin is refused.
