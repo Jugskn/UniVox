@@ -1,13 +1,13 @@
 # Scheduled maintenance for hosts without cron (Phase 7, D-045). Render's free plan has no cron
 # jobs, so GitHub's scheduler calls the token-protected endpoint. It uses a GitHub-hosted
-# runner on purpose: a self-hosted runner may be offline. Every 30 minutes by default; each
-# call wakes Neon, whose free compute hours are limited (docs/DEPLOYMENT.md section 9).
+# runner on purpose: a self-hosted runner may be offline. Hourly; each
+# call wakes Neon, whose free compute hours are limited (docs/DEPLOYMENT.md section 7).
 # Secrets: MAINTENANCE_TOKEN. Variables: PUBLIC_URL.
 name: Maintenance
 
 on:
   schedule:
-    - cron: "7,37 * * * *"
+    - cron: "7 * * * *"
   workflow_dispatch:
 
 permissions: {}

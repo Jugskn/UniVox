@@ -9,11 +9,17 @@ from .base import (
     UNIVOX_OTP_HASH_KEY,
     UNIVOX_PARTICIPATION_GUARD_KEY,
     UNIVOX_RESPONDENT_KEY_SECRET,
+    env,
     env_bool,
     env_int,
 )
 
 DEBUG = False
+
+# Render provides its public host name; allowing it keeps the platform health probe working.
+_render_host = env("RENDER_EXTERNAL_HOSTNAME")
+if _render_host and _render_host not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(_render_host)
 
 if not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
     raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS must be an explicit list in production.")

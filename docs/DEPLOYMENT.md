@@ -14,8 +14,10 @@ Browser ──HTTPS/WSS──> Cloudflare Pages  (static React build + Pages Fun
                        Render free web service  (Docker, Daphne ASGI: REST + WebSockets)
                           ├─> Neon PostgreSQL     (data, sessions, cover images)
                           └─> Render Key Value    (Channels layer, throttle cache)
-GitHub Actions: CI (self-hosted) ─success─> Deploy (Render hook + Pages direct upload)
-GitHub Actions: Maintenance (GitHub-hosted, every 30 min) ─> POST /api/v1/maintenance/run/
+                          └─> Brevo HTTPS API     (OTP and recovery email; SMTP is blocked on Render Free)
+GitHub Actions: CI (self-hosted)
+GitHub Actions: Deploy (owner clicks Run workflow with a SHA; verifies CI for that SHA; Render hook + Pages upload)
+GitHub Actions: Maintenance (GitHub-hosted, hourly) ─> POST /api/v1/maintenance/run/
 ```
 
 Why a proxy (D-043): `*.pages.dev` and `*.onrender.com` are different sites. Direct
@@ -29,11 +31,11 @@ WebSocket Origin check keep working unchanged. The frontend already uses relativ
 | Service | Free-tier facts used | Consequence for UniVox |
 |---|---|---|
 | Cloudflare Pages | Unlimited static requests. Pages Functions count against the Workers Free quota: **100,000 requests/day**, 10 ms CPU each. A WebSocket counts as one request at connect; messages are free. | Every API call is a Function request. Fine for a campus pilot; a very busy day could exhaust it (then API calls fail until 00:00 UTC). |
-| Render web service (free) | 750 instance-hours/month per workspace; **spins down after 15 min without inbound traffic**, ~1 min cold start; WebSocket connect or HTTP wakes it. No cron jobs, no pre-deploy command, no shell. | First request after idle is slow; live WebSockets drop at spin-down and the client reconnects. Migrations run at container start (`scripts/start.sh`). Admin bootstrap runs from your PC (section 4.6). |
+| Render web service (free) | **Outbound SMTP ports 25, 465 and 587 are blocked** ([changelog](https://render.com/changelog/free-web-services-will-no-longer-allow-outbound-traffic-to-smtp-ports)); 750 instance-hours/month per workspace; **spins down after 15 min without inbound traffic**, ~1 min cold start; WebSocket connect or HTTP wakes it. No cron jobs, no pre-deploy command, no shell. | First request after idle is slow; live WebSockets drop at spin-down and the client reconnects. Migrations run at container start (`scripts/start.sh`). Admin bootstrap runs from your PC (section 4.6). |
 | Render Key Value (free) | 25 MB, 50 connections, **no persistence**, data lost on restart/suspension. | Acceptable: it only holds throttle counters and in-flight notifications (D-022); never survey data. |
-| Neon (free) | 100 CU-hours per project per month, 1 GB storage per project, scale-to-zero after 5 min (fixed), direct connections capped (105 usable), no overage billing: at the cap compute suspends / writes fail. | Keep the DB mostly asleep (health probe `/live` never touches it; maintenance every 30 min). Covers are stored in this database, so 1 GB is shared by data and images (about 1.5 MiB max each). |
-| Brevo SMTP (free) | 300 emails/day, no credit card. | Alternative to Gmail SMTP; see section 6. |
-| GitHub Actions | Free minutes; GitHub-hosted runners for the schedule. | The self-hosted runner runs CI and Deploy and may be offline; Maintenance does not depend on it. |
+| Neon (free) | 100 CU-hours per project per month, 1 GB storage per project, scale-to-zero after 5 min (fixed), direct connections capped (105 usable), no overage billing: at the cap compute suspends / writes fail. | Keep the DB mostly asleep (health probe `/live` never touches it; maintenance hourly). Covers are stored in this database, so 1 GB is shared by data and images (about 1.5 MiB max each). |
+| Brevo (free) | 300 emails/day, no credit card; transactional **HTTPS API** (`POST /v3/smtp/email`, `api-key` header). Free-mail addresses (Gmail, Yahoo) cannot be authenticated and Brevo replaces such senders or mail is rejected/spam-filtered ([help](https://help.brevo.com/hc/en-us/articles/17286219877778)). | Needs a verified sender; see section 6 for the unresolved prerequisite. |
+| GitHub Free, private repo | Actions minutes are limited (2,000/month); **environment required reviewers and branch protection are not available** ([docs](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)). | Deploy is a manual `workflow_dispatch` that verifies CI itself; CI stays on the self-hosted runner (no minutes); Maintenance and Deploy use GitHub-hosted runners (about 720 + a few minutes/month). |
 
 Not promised: uninterrupted real-time updates on the free tier (CLAUDE.md). While Render is
 asleep nobody receives live updates; the first returning user wakes it.
@@ -43,13 +45,14 @@ asleep nobody receives live updates; the first returning user wakes it.
 | Area | Change |
 |---|---|
 | Startup | `backend/scripts/start.sh`: `migrate --noinput`, then Daphne on `$PORT`. `Dockerfile` prod stage uses it. |
-| Settings | SMTP variables, `UNIVOX_MAINTENANCE_TOKEN`, `UNIVOX_DB_PRIVATE_NETWORK`; prod already enforces strong distinct secrets, explicit hosts, HTTPS redirect, HSTS, secure cookies. |
-| Deploy checks | Now **Warnings** (CI fails on them): no Redis (`univox.W002`), local cover storage (`W001`), database without TLS (`W003`). |
+| Settings | `BREVO_API_KEY/URL`, `EMAIL_TIMEOUT`, `UNIVOX_MAINTENANCE_TOKEN`, `UNIVOX_PROXY_SECRET`, `UNIVOX_DB_PRIVATE_NETWORK`; prod already enforces strong distinct secrets, explicit hosts, HTTPS redirect, HSTS, secure cookies. |
+| Deploy checks | Now **Warnings** (CI fails on them): local covers (`W001`), no Redis (`W002`), DB without TLS (`W003`), email backend not Brevo (`W004`/`W005`), client-IP trust not locked (`W006`). |
 | Covers | `apps.surveys.db_storage.DatabaseStorage` (table `surveys_storedfile`) set via `UNIVOX_COVER_STORAGE_BACKEND`. Still served only through the access-checked API view. |
-| Email | `mailer` swallows provider failures (logs only the exception class), so an SMTP outage returns the same neutral 202 and cannot reveal whether an account exists. |
+| Email | `apps.common.brevo_email.BrevoEmailBackend` (stdlib HTTPS, 10 s timeout, no redirects, https-only). `mailer` swallows failures and logs only the exception class and status, so an outage returns the same neutral 202. Development keeps the file-based mock; tests use mocks. |
+| Client IP | `TrustedProxyClientIPMiddleware` + proxy secret (section 5). |
 | Scheduling | `POST /api/v1/maintenance/run/` with `Authorization: Bearer <token>`; 404 for any failure, disabled when the token is unset, throttled. |
 | Frontend | `frontend/functions/` proxy (+ unit tests), `public/_redirects` (SPA), `public/_headers` (CSP, HSTS, nosniff, frame denial). |
-| CI/CD | `.github/workflows/deploy.yml` (only after CI success on `main`, only that commit, `production` environment), `maintenance.yml`. |
+| CI/CD | `deploy.yml`: owner-triggered `workflow_dispatch` with a full SHA; verifies the SHA is on `main` and has a successful CI push run, deploys that SHA to both hosts and confirms the backend reports it (`/health/live` `release`). `maintenance.yml`: hourly. |
 | Blueprint | `render.yaml` (free web + free Key Value, `autoDeploy: false`), `deploy/*.env.example`. |
 
 ## 4. OWNER steps, in order
@@ -57,9 +60,12 @@ asleep nobody receives live updates; the first returning user wakes it.
 ### 4.1 GitHub (needed for CI/CD)
 1. Create an empty **private** repository and add it as `origin`. Tell me when ready, or run
    `git remote add origin <url>; git push -u origin main` yourself (I will not push without your say-so).
-2. Settings > Environments > New environment `production`; add yourself as **Required reviewer**.
-3. Register the self-hosted runner (Settings > Actions > Runners) with Docker available, as in `docs/CI.md`.
-4. Branch protection on `main`: require the `CI` checks.
+2. Register the self-hosted runner (Settings > Actions > Runners) with Docker available, as in `docs/CI.md`.
+   CI is the only workflow that uses it.
+3. GitHub Free private repositories have **no required reviewers and no branch protection**, so the
+   safeguards are in the workflow itself: deployment is a manual run that refuses any SHA that is not on
+   `main` or has no successful CI run. Keep repository write access to yourself. Never enable Render or
+   Cloudflare auto-deploy.
 
 ### 4.2 Neon (database)
 1. Sign up at neon.com (no card). Create a project in **AWS Asia Pacific (Singapore)**, Postgres 17, database `univox`.
@@ -72,18 +78,22 @@ asleep nobody receives live updates; the first returning user wakes it.
 2. New > Blueprint > pick the repo (reads `render.yaml`). It creates `univox-api` and `univox-redis`.
    If the name `univox-api` is taken, rename it in `render.yaml` and use the real host below.
 3. Fill the prompted variables using `deploy/render.env.example`. Generate each secret separately:
-   `python -c "import secrets; print(secrets.token_urlsafe(64))"` (five different values: Django secret,
-   OTP key, participation key, respondent key, maintenance token). Store them in a password manager.
+   `python -c "import secrets; print(secrets.token_urlsafe(64))"` (six different values: Django secret,
+   OTP key, participation key, respondent key, maintenance token, proxy secret). Store them in a password manager.
+   `BREVO_API_KEY` and `DEFAULT_FROM_EMAIL` come from section 6. Render must be allowed to read the private repo
+   (Render's GitHub app, selected repository only).
 4. `DJANGO_ALLOWED_HOSTS` = the `*.onrender.com` host only. `CSRF_TRUSTED_ORIGINS`, `CORS_ALLOWED_ORIGINS`,
    `UNIVOX_WEBSOCKET_ALLOWED_ORIGINS` = the Pages origin (you learn it in 4.4; edit and redeploy after).
-5. Service Settings > Deploy Hook: copy the URL (secret) for step 4.5. Auto-Deploy stays **Off**.
+5. Service Settings > Deploy Hook: copy the URL (secret) for step 4.5. Auto-Deploy stays **Off**. The workflow
+   appends `&ref=<sha>`, which deploys exactly that commit ([Render docs](https://render.com/docs/deploy-hooks));
+   Render exposes it as `RENDER_GIT_COMMIT`, which `/health/live` reports as `release`.
 6. Do the first deploy by clicking **Manual Deploy** only after 4.4 exists (so the origins are right).
 
 ### 4.4 Cloudflare Pages (frontend)
 1. Sign up at cloudflare.com (free). Workers & Pages > Create > Pages > **Upload assets** (direct upload,
    no Git integration, so Cloudflare can never auto-deploy an untested commit). Name it `univox`.
-2. Settings > Variables and Secrets (Production): `BACKEND_ORIGIN=https://<your-render-host>`
-   (`deploy/pages.env.example`).
+2. Settings > Variables and Secrets (Production): `BACKEND_ORIGIN=https://<your-render-host>` and the **encrypted**
+   secret `PROXY_SECRET` (identical to Render's `UNIVOX_PROXY_SECRET`) (`deploy/pages.env.example`).
 3. Create an API token (My Profile > API Tokens > custom: Account > Cloudflare Pages > Edit). Note the Account ID.
 4. First upload (from this repo, PowerShell, replacing nothing sensitive in the command line history is
    recommended: use `$env:` variables):
@@ -99,16 +109,24 @@ Secrets: `RENDER_DEPLOY_HOOK_URL`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_I
 (same value as Render's `UNIVOX_MAINTENANCE_TOKEN`). Variables: `PAGES_PROJECT=univox`,
 `PUBLIC_URL=https://<project>.pages.dev`.
 
+**Releasing:** Actions > Deploy > Run workflow > paste the full 40-character SHA (`git rev-parse HEAD`) of a
+commit on `main` whose CI run is green. The workflow stops before deploying if it is not.
+
 ### 4.6 First administrator
-Render's free plan has no shell, so grant the role from your PC against Neon (the URL is only in
-the process environment for this one command):
+Render's free plan has no shell, so grant the role from your PC against Neon. The container needs the
+production `UNIVOX_OTP_HASH_KEY` so that the audit fingerprint matches production. Use PowerShell, keep secrets
+in process variables, and clear them afterwards:
 1. Register your institutional address on the deployed site (OTP arrives by email, section 6).
 2. ```powershell
    cd D:\Development\UniVox
-   $env:NEON_URL = "<direct url>"
-   docker compose run --rm --no-deps -e DATABASE_URL=$env:NEON_URL api python manage.py grant_administrator you@cmu.edu.ph --reason "Initial administrator"
-   Remove-Item Env:NEON_URL
+   $env:NEON_URL = Read-Host "Neon direct URL"      # pasted, not saved in history files
+   $env:PROD_OTP_KEY = Read-Host "UNIVOX_OTP_HASH_KEY"
+   docker compose run --rm --no-deps -e DATABASE_URL=$env:NEON_URL -e UNIVOX_OTP_HASH_KEY=$env:PROD_OTP_KEY api python manage.py grant_administrator you@cmu.edu.ph --reason "Initial administrator"
+   Remove-Item Env:NEON_URL, Env:PROD_OTP_KEY
    ```
+   `--no-deps` skips the local db, redis and migrate services, so only the Neon database is touched. The
+   schema already exists because the Render container migrates on start (first deploy applies all migrations;
+   check the Render log for "Applying ... OK" before this step).
 3. Import real membership records through the admin UI (CSV import). **Never use real membership
    records for testing**; use synthetic ones until acceptance is done.
 
@@ -125,58 +143,113 @@ made until you authorise it. Keep `GEMINI_MODEL=gemini-3.5-flash-lite` unless `g
 - **WebSocket:** Origin must be in `UNIVOX_WEBSOCKET_ALLOWED_ORIGINS`; authorization is per subscription (Phase 3).
 - **Hosts/HTTPS:** `DJANGO_ALLOWED_HOSTS` explicit (prod refuses `*`), SSL redirect (health probes exempt), HSTS 1 year.
 - **Secrets:** four distinct strong keys required at startup; prod refuses weak/placeholder values.
-- **Client IP for throttles:** the Pages Function sets `X-Forwarded-For` from `CF-Connecting-IP` (client-supplied
-  values are discarded) and `UNIVOX_NUM_PROXIES=2`. Known limit: someone calling the onrender.com host directly can
-  spoof their IP and dodge only the per-IP limits; per-email and per-account limits still apply.
+- **Client IP for throttles and audit (D-043):** Render appends to, and does not sanitize, `X-Forwarded-For`
+  ([community report](https://community.render.com/t/accessing-client-ips-in-a-node-express-app/36282)), so a client
+  hitting the onrender.com host directly could previously choose its own IP and dodge every per-IP limit. Now the
+  Pages Function sends `X-Univox-Client-IP` (from `CF-Connecting-IP`) **with** the shared `X-Univox-Proxy-Secret`;
+  `TrustedProxyClientIPMiddleware` believes the address only with the correct secret and then leaves exactly one
+  `X-Forwarded-For` entry (`UNIVOX_NUM_PROXIES=1`). Any other request is keyed on the **last** `X-Forwarded-For`
+  entry, the address Render's proxy itself appended, which the client cannot forge. Rotating fake headers therefore
+  no longer creates new throttle buckets; per-email and per-account throttles are unchanged. **Assumption to verify
+  on the deployed service** (checklist A): Render's last entry is the real peer (it may be a shared edge address, in
+  which case direct callers share a bucket, which is stricter, not weaker).
 - **TLS to Neon:** `sslmode=require` (deploy check `W003`). Redis is on Render's private network (internal URL).
 - **CSP:** `default-src 'self'`, no external scripts/fonts; `wss:` allowed for live results.
 
-## 6. Email (D-020, decision needed: D-046)
+## 6. Email (D-020, D-046): Brevo transactional API
 
-Django's SMTP backend is configured by environment only (no new dependency). Without a domain you
-own, mail "From" a free address that the provider does not authenticate lands in spam or is rejected
-by DMARC. Options, both free:
-1. **Gmail SMTP** (`smtp.gmail.com:587`, STARTTLS) with a dedicated sender account, 2-Step Verification and
-   an **App Password**. Mail is authenticated by Google, so it delivers; ~500/day. OTP codes pass through
-   that Gmail account, so use a dedicated account, not a personal one. *Recommended for the ITSD 85 pilot.*
-2. **Brevo SMTP** (300/day, no card) with a verified single sender. Deliverability to the institutional
-   domain is weaker without your own verified domain.
-OTP/recovery codes are never logged; a provider outage returns the neutral response and a new code can be
-requested after the 60 s cooldown. Verify real delivery to a synthetic institutional mailbox in acceptance.
+Render Free blocks outbound SMTP on ports 25, 465 and 587, so SMTP providers (Gmail, Brevo SMTP) cannot work from
+Render. Production uses Brevo's HTTPS transactional API
+([reference](https://developers.brevo.com/reference/send-transac-email)); development and tests are unchanged
+(file-based mock; tests mock the HTTP layer; nothing real is sent from this repository).
+
+Backend behaviour: `EMAIL_BACKEND=apps.common.brevo_email.BrevoEmailBackend`, key only in `BREVO_API_KEY`, 10 s
+timeout (`EMAIL_TIMEOUT`), https-only endpoint, redirects never followed (the key cannot travel elsewhere), no key,
+code, recipient or content in any log or exception (only the exception class and HTTP status are logged), and the
+OTP/recovery endpoints still return the same neutral 202 on any failure. A new code can be requested after the 60 s cooldown.
+
+**Unresolved account prerequisites (owner):**
+1. A Brevo free account (no card) and an API key (SMTP & API > API Keys). Confirm in your dashboard that the
+   free plan's 300/day transactional allowance is active; account approval can be required.
+2. **A verified sender.** Brevo states that free-mail domains (Gmail, Yahoo, Outlook) cannot be authenticated and
+   that such senders are replaced by a Brevo address or filtered/rejected, and it requires domain authentication
+   (SPF, DKIM, DMARC) for reliable delivery to Gmail, Yahoo and Microsoft recipients
+   ([help](https://help.brevo.com/hc/en-us/articles/17286219877778),
+   [help](https://help.brevo.com/hc/en-us/articles/14925263522578)). So reliable OTP delivery realistically needs a
+   **domain you control** (domains cost money; a no-cost route is not confirmed). I could not confirm from the
+   documentation whether a single verified Gmail sender can send through the API at all, or whether it is silently
+   replaced by a Brevo address. Do not buy anything on my say-so: decide whether to (a) use a domain the university
+   or the course already controls, (b) accept Brevo's replacement sender and test deliverability, or (c) buy a domain.
+3. Brevo's sandbox header can validate a request without sending; I did not use it (no live calls were made).
+4. Test with synthetic addresses and a real mailbox you own **before** any student uses the system, including the
+   institutional domain's spam handling.
 
 ## 7. Scheduling, retention and Neon compute budget (D-045)
 
-Read endpoints derive survey state from timestamps, so correctness never depends on the scheduler; it
-performs closures, result snapshots, notifications and retention. The Maintenance workflow runs at
-:07 and :37 (every 30 min) and each call wakes Neon for about 5 minutes. Rough budget at the minimum 0.25 CU:
-~40 % awake x 744 h x 0.25 CU ≈ 75 CU-h of the 100 CU-h, **before** user traffic. If the monthly allowance gets
-tight, change the cron to hourly (`7 * * * *`) in `maintenance.yml`. Do not use keep-alive pings: they burn
-Render and Neon hours. Retention runs once per day inside the same call (`retention_due`). Fallback if GitHub
-Actions is unavailable: cron-job.org (free) calling the same URL with the same header, or run
-`docker compose run ... python manage.py run_maintenance` from your PC with the Neon URL.
+Read endpoints derive survey state from timestamps, so correctness never depends on the scheduler; it performs
+closures, result snapshots, notifications and retention. The Maintenance workflow runs **hourly** (minute 7)
+and calls `POST /api/v1/maintenance/run/`; retention runs at most once per day inside the same call. Consequence:
+a closure snapshot, activation notice or retention run can lag by up to an hour. GitHub's scheduler may also delay runs.
+
+Neon budget, with stated assumptions (verify in the Neon console, Billing/Usage):
+- Free allowance **100 CU-hours/month**; scale-to-zero after **5 minutes** idle; minimum autoscaling size
+  **0.25 CU** (assumed from the free-plan default; if yours is larger, scale the numbers).
+- One maintenance call keeps compute awake for about 5.5 minutes (5 min idle timer + ~30 s of work), so hourly calls
+  cost 5.5/60 x 720 h = about 66 compute-hours awake, i.e. **66 x 0.25 = ~17 CU-hours/month**.
+- User traffic adds the same 5.5 min per distinct burst. Example: 4 awake-hours/day of real use = 120 h x 0.25 = **30 CU-hours**.
+  Total example: ~47 of 100 CU-hours.
+- Ceiling check: Neon awake 24/7 would use 720 x 0.25 = **180 CU-hours**, which exceeds the allowance. So never add
+  keep-alive pings or connection pools that hold the compute open; Render's health probe uses `/health/live`, which
+  never touches the database; `DJANGO_DB_CONN_MAX_AGE=0`.
+- Correction: the earlier draft's 30-minute figure (~75 CU-h) double-counted wake time; the same method gives
+  5.5/30 x 720 x 0.25 = ~33 CU-h, which is why hourly leaves ample headroom.
+- If the allowance runs out, compute suspends until next month: the site returns errors. Watch the console weekly.
+
+Fallbacks if GitHub Actions is unavailable: cron-job.org (free) calling the same URL with the same header, or run
+`docker compose run --rm --no-deps -e DATABASE_URL=<neon> -e UNIVOX_OTP_HASH_KEY=<key> api python manage.py run_maintenance`
+from your PC. Actions minutes: ~720/month for Maintenance of the 2,000 free private-repo minutes, plus the occasional deploy.
 
 ## 8. Backups, recovery, rollback, logging
 
-- **Backups:** Neon free keeps only a short point-in-time restore window (check the dashboard for the current
-  length). Take your own dump before acceptance, before each release, and weekly:
+- **Backups:** Neon free keeps only a short point-in-time restore window (check the console for its length), so
+  take your own dump before acceptance, before each release and weekly. **Do not use `>` redirection in Windows
+  PowerShell 5.1: it re-encodes output as text and corrupts a custom-format dump.** Let `pg_dump` write the file inside
+  the container onto a mounted folder (binary-safe), using the Neon **direct** host and TLS:
   ```powershell
-  docker run --rm -e PGPASSWORD=<pw> postgres:17 pg_dump "host=<neon-host> dbname=neondb user=<user> sslmode=require" --format=custom > univox-$(Get-Date -Format yyyyMMdd).dump
+  $dir = "D:\Backups\univox"; New-Item -ItemType Directory -Force $dir | Out-Null
+  $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+  $env:PGPASSWORD = Read-Host "Neon password"
+  docker run --rm -e PGPASSWORD -e PGSSLMODE=require -v "${dir}:/backup" postgres:17 pg_dump --host=<neon-direct-host> --port=5432 --username=<user> --dbname=<db> --format=custom --no-owner --file="/backup/univox-$stamp.dump"
+  Remove-Item Env:PGPASSWORD
+  docker run --rm -v "${dir}:/backup" postgres:17 pg_restore --list "/backup/univox-$stamp.dump" | Select-Object -First 5
   ```
-  Store it off the repo, encrypted if it will leave your PC; dumps contain accounts and hashed codes.
-  Restore test: `pg_restore` into a throw-away local Compose project, never over production first.
-- **Rollback:** Render dashboard > Deploys > Rollback (previous image); Pages > Deployments > Rollback.
-  Migrations are additive in Phase 7 (one new table); a rollback never needs a schema downgrade.
+  The `pg_restore --list` line proves the file is a readable archive. Keep dumps outside the repository on an
+  encrypted drive or folder: they contain accounts, hashed codes and every cover image.
+- **Restore test (never over production first):**
+  ```powershell
+  docker run -d --name univox-restore-test -e POSTGRES_PASSWORD=restore-test -e POSTGRES_DB=restore postgres:17
+  Start-Sleep 8
+  docker run --rm --link univox-restore-test:db -e PGPASSWORD=restore-test -v "${dir}:/backup" postgres:17 pg_restore --host=db --username=postgres --dbname=restore --no-owner "/backup/univox-$stamp.dump"
+  docker exec univox-restore-test psql -U postgres -d restore -c "select count(*) from accounts_user;"
+  docker rm -f univox-restore-test
+  ```
+- **Migrations in the cloud:** applied automatically at every Render container start by `scripts/start.sh`
+  (free plan has no pre-deploy command). They run against Neon's direct endpoint; the first request after
+  scale-to-zero can take a few seconds to connect. A failed migration stops the container (the previous
+  release keeps serving on a rollback). Migrations must stay additive/backward compatible (rule for future work) because the old
+  release may run briefly against the new schema.
+- **Rollback:** Render dashboard > Deploys > Rollback; Pages > Deployments > Rollback. Do not re-run Deploy with an
+  older SHA unless you accept migrations having already moved on.
 - **Recovery from Key Value loss:** nothing to recover; counters reset and WebSocket clients reconnect.
-- **Logs:** Render log stream. The app logs request ids, no OTP codes, no email addresses, no answers.
-- **Errors/monitoring:** free option: Render email alerts for failed deploys, plus the Maintenance workflow
-  failing visibly in GitHub Actions. No third-party error tracker is added (would be a new service).
+- **Logs:** Render log stream. Request ids, delivery failures as class + status only; no OTP codes, addresses, keys or answers.
+- **Monitoring:** Render email alerts for failed deploys, plus failing workflow runs in GitHub Actions. No third-party error tracker.
 
 ## 9. Known limitations and risks
 
 1. Cold starts (~1 min) and dropped live connections at spin-down. 2. Pages Functions 100k requests/day.
 3. Neon 100 CU-h and 1 GB shared by data and covers. 4. Key Value is volatile by design.
-5. Free-tier terms can change; re-check before the defence. 6. Gmail/Brevo daily send caps.
-7. Direct-onrender.com IP-spoof caveat (section 5). 8. The Pages WebSocket pass-through is standard Workers
+5. Free-tier terms can change; re-check before the defence. 6. Brevo's 300/day cap and the sender-verification prerequisite (section 6).
+7. Client-IP trust depends on Render appending the peer to `X-Forwarded-For` (verify, section 5). 8. The Pages WebSocket pass-through is standard Workers
 behaviour but is **unproven for this app until the post-deploy test in section 10 passes**.
 If WebSockets through Pages fail, report it: the fallback is `VITE_API_ORIGIN` pointed at Render for the
 WebSocket only, which needs `SameSite=None` and is weaker, so I will ask before switching.
@@ -189,11 +262,15 @@ Use only **synthetic** membership records and accounts. Tick, date and note each
 - [ ] `https://<pages>/` loads; deep link (e.g. `/login`) refreshes without 404; headers show CSP/HSTS.
 - [ ] `/api/v1/health/live` and `/ready` return 200 through the Pages origin; HTTP redirects to HTTPS.
 - [ ] Cold start after 20 min idle recovers; note the delay.
-- [ ] Deploy workflow ran only after a green CI; a failing CI run does not deploy.
+- [ ] Deploy workflow refuses a SHA with no green CI run on `main` and a SHA not on `main`; a green SHA deploys and
+      `/health/live` `release` equals it; the Pages deployment shows the same commit hash.
+- [ ] IP trust: send a login attempt directly to the onrender.com host with a forged `X-Forwarded-For` and
+      `X-Univox-Client-IP`; throttling keys on your real address, not the forged one. Via Pages, rotating forged
+      headers does not reset the 429.
 - [ ] Cookies in the browser: `univox_session` HttpOnly+Secure, host = Pages origin.
 
 **B. Accounts**
-- [ ] Register with institutional email; OTP email arrives (inbox, not spam); wrong/expired/reused code rejected; resend cooldown.
+- [ ] Register with institutional email; OTP email arrives through Brevo (inbox, not spam; sender shown as verified); wrong/expired/reused code rejected; resend cooldown.
 - [ ] Non-institutional email rejected. Login, logout, session expiry. Password recovery end to end.
 - [ ] OTP brute-force and login throttling return 429.
 
@@ -219,9 +296,9 @@ Use only **synthetic** membership records and accounts. Tick, date and note each
 - [ ] Generate, regenerate, edit draft, save; error paths (quota, bad key) show friendly messages; throttle 10/h.
 
 **H. Operations**
-- [ ] Maintenance workflow green; a scheduled-start survey activates; retention run recorded (admin maintenance view).
-- [ ] Backup dump taken and restored into a throw-away DB. Rollback rehearsed once.
-- [ ] Neon CU-hours and Render hours usage reviewed after a week.
+- [ ] Maintenance workflow green hourly; a scheduled-start survey activates; retention run recorded (admin maintenance view).
+- [ ] Binary-safe backup dump taken (`pg_restore --list` works) and restored into a throw-away DB. Rollback rehearsed once.
+- [ ] Neon CU-hours and Render hours usage reviewed after a week against section 7.
 
 **I. Quality**
 - [ ] Mobile (360 px) and desktop checks; keyboard navigation; axe scan on the deployed site.

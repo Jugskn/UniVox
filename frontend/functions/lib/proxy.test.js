@@ -24,22 +24,39 @@ describe("Pages proxy", () => {
     expect(r.headers.get("cookie")).toBe("csrftoken=a");
   });
 
-  it("replaces client-supplied forwarding headers with Cloudflare's view", () => {
+  const secretEnv = { ...env, PROXY_SECRET: "p".repeat(40) };
+
+  it("authenticates the client IP to the backend with the shared secret", () => {
+    const r = buildUpstreamRequest(
+      make("/api/v1/health/live", { headers: { "cf-connecting-ip": "203.0.113.9" } }),
+      secretEnv,
+    );
+    expect(r.headers.get("x-univox-client-ip")).toBe("203.0.113.9");
+    expect(r.headers.get("x-univox-proxy-secret")).toBe("p".repeat(40));
+  });
+
+  it("discards client-supplied forwarding and trust headers", () => {
     const r = buildUpstreamRequest(
       make("/api/v1/health/live", {
-        headers: { "x-forwarded-for": "6.6.6.6", "cf-connecting-ip": "203.0.113.9" },
+        headers: {
+          "x-forwarded-for": "6.6.6.6",
+          "x-univox-client-ip": "6.6.6.6",
+          "x-univox-proxy-secret": "guess",
+        },
       }),
       env,
     );
-    expect(r.headers.get("x-forwarded-for")).toBe("203.0.113.9");
+    expect(r.headers.get("x-forwarded-for")).toBeNull();
+    expect(r.headers.get("x-univox-client-ip")).toBeNull();
+    expect(r.headers.get("x-univox-proxy-secret")).toBeNull();
   });
 
-  it("drops a spoofed forwarding header when Cloudflare gives no client IP", () => {
+  it("sends no trust headers when the secret is missing or short", () => {
     const r = buildUpstreamRequest(
-      make("/api/v1/health/live", { headers: { "x-forwarded-for": "6.6.6.6" } }),
-      env,
+      make("/api/v1/health/live", { headers: { "cf-connecting-ip": "203.0.113.9" } }),
+      { ...env, PROXY_SECRET: "short" },
     );
-    expect(r.headers.get("x-forwarded-for")).toBeNull();
+    expect(r.headers.get("x-univox-proxy-secret")).toBeNull();
   });
 
   it("refuses other paths, a missing backend, and a non-HTTPS backend", () => {

@@ -1,3 +1,5 @@
+import os
+
 from django.db import connection
 from django.http import JsonResponse
 from drf_spectacular.utils import extend_schema, inline_serializer
@@ -8,7 +10,9 @@ from rest_framework.views import APIView
 
 from .exceptions import error_body
 
-_health_schema = inline_serializer("Health", {"status": serializers.CharField()})
+_health_schema = inline_serializer(
+    "Health", {"status": serializers.CharField(), "release": serializers.CharField(required=False)}
+)
 
 
 class LivenessView(APIView):
@@ -19,7 +23,11 @@ class LivenessView(APIView):
 
     @extend_schema(responses={200: _health_schema}, tags=["health"])
     def get(self, request):
-        return Response({"status": "ok"})
+        body = {"status": "ok"}
+        release = os.environ.get("RENDER_GIT_COMMIT", "")
+        if release:  # lets the deploy workflow confirm which commit is running
+            body["release"] = release
+        return Response(body)
 
 
 class ReadinessView(APIView):

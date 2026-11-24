@@ -15,12 +15,25 @@ export function buildUpstreamRequest(request, env) {
   if (!ALLOWED_PREFIXES.some((p) => url.pathname.startsWith(p))) return null;
 
   const headers = new Headers(request.headers);
-  // Never trust client-supplied forwarding headers; set them from what Cloudflare saw.
-  for (const name of ["x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip"]) {
+  // Never trust client-supplied forwarding or proxy-trust headers.
+  for (const name of [
+    "x-forwarded-for",
+    "x-forwarded-host",
+    "x-forwarded-proto",
+    "x-real-ip",
+    "x-univox-proxy-secret",
+    "x-univox-client-ip",
+  ]) {
     headers.delete(name);
   }
+  // The backend accepts the client IP only together with this shared secret (D-043), so a
+  // request sent straight to the Render host cannot choose its own throttling identity.
+  const secret = env.PROXY_SECRET;
   const client = request.headers.get("cf-connecting-ip");
-  if (client) headers.set("X-Forwarded-For", client);
+  if (typeof secret === "string" && secret.length >= 32 && client) {
+    headers.set("X-Univox-Proxy-Secret", secret);
+    headers.set("X-Univox-Client-IP", client);
+  }
   headers.set("X-Forwarded-Host", url.host);
 
   return new Request(new URL(url.pathname + url.search, backend), {

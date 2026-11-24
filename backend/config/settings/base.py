@@ -70,6 +70,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "apps.common.middleware.RequestIdMiddleware",
     "apps.common.middleware.RequestSizeLimitMiddleware",
+    "apps.common.middleware.TrustedProxyClientIPMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -221,13 +222,11 @@ UNIVOX_MAX_REQUEST_BYTES = env_int("UNIVOX_MAX_REQUEST_BYTES", 2 * 1024 * 1024 +
 DATA_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
 
-# --- Email (file-based mock in development; SMTP in production, D-020/D-046) ---
+# --- Email (file-based mock in development; Brevo HTTPS API in production, D-046) ---
+# Render Free blocks outbound SMTP, so production uses apps.common.brevo_email.BrevoEmailBackend.
 EMAIL_BACKEND = env("EMAIL_BACKEND", "django.core.mail.backends.filebased.EmailBackend")
-EMAIL_HOST = env("EMAIL_HOST")
-EMAIL_PORT = env_int("EMAIL_PORT", 587)
-EMAIL_HOST_USER = env("EMAIL_HOST_USER")
-EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD")
-EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+BREVO_API_KEY = env("BREVO_API_KEY")
+BREVO_API_URL = env("BREVO_API_URL", "https://api.brevo.com/v3/smtp/email")
 EMAIL_TIMEOUT = env_int("EMAIL_TIMEOUT", 10)
 EMAIL_FILE_PATH = env("EMAIL_FILE_PATH", str(BASE_DIR / "var" / "mail"))
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "UniVox <no-reply@univox.invalid>")
@@ -387,6 +386,8 @@ UNIVOX_MAINTENANCE = {
 }
 # Phase 7: bearer token for POST /api/v1/maintenance/run/ (empty = endpoint disabled).
 UNIVOX_MAINTENANCE_TOKEN = env("UNIVOX_MAINTENANCE_TOKEN")
+# Shared with the Pages proxy; lets it (only) name the client IP. Empty = middleware inactive.
+UNIVOX_PROXY_SECRET = env("UNIVOX_PROXY_SECRET")
 UNIVOX_CSV_IMPORT = {
     "MAX_BYTES": env_int("UNIVOX_CSV_IMPORT_MAX_BYTES", 1024 * 1024),
     "MAX_ROWS": env_int("UNIVOX_CSV_IMPORT_MAX_ROWS", 5000),

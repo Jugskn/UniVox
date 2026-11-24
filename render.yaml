@@ -1,6 +1,6 @@
 # Render Blueprint for UniVox (Phase 7). NOT applied: provisioning needs owner approval.
 # Free plan only. Auto-deploy is OFF: the GitHub "Deploy" workflow triggers a deploy of the
-# exact commit whose CI run passed (D-004, D-042). Secrets are `sync: false`: Render asks for
+# exact commit whose CI run passed (owner-triggered workflow_dispatch; D-004, D-042). Secrets are `sync: false`: Render asks for
 # them in the dashboard; they never live in Git. See docs/DEPLOYMENT.md.
 services:
   - type: web
@@ -32,8 +32,10 @@ services:
         sync: false
       - key: UNIVOX_WEBSOCKET_ALLOWED_ORIGINS # same value
         sync: false
-      - key: UNIVOX_NUM_PROXIES # Cloudflare function (1) + Render proxy (1)
-        value: "2"
+      - key: UNIVOX_NUM_PROXIES # the middleware leaves exactly one trusted address (D-043)
+        value: "1"
+      - key: UNIVOX_PROXY_SECRET # same value as the Pages secret PROXY_SECRET (32+ chars)
+        sync: false
       - key: DJANGO_DB_CONN_MAX_AGE # let Neon scale to zero; no stale pooled connections
         value: "0"
       - key: UNIVOX_COVER_STORAGE_BACKEND
@@ -48,17 +50,11 @@ services:
         sync: false
       - key: UNIVOX_MAINTENANCE_TOKEN
         sync: false
-      - key: EMAIL_BACKEND
-        value: django.core.mail.backends.smtp.EmailBackend
-      - key: EMAIL_HOST
+      - key: EMAIL_BACKEND # Render Free blocks SMTP; Brevo HTTPS API instead (D-046)
+        value: apps.common.brevo_email.BrevoEmailBackend
+      - key: BREVO_API_KEY
         sync: false
-      - key: EMAIL_PORT
-        value: "587"
-      - key: EMAIL_HOST_USER
-        sync: false
-      - key: EMAIL_HOST_PASSWORD
-        sync: false
-      - key: DEFAULT_FROM_EMAIL
+      - key: DEFAULT_FROM_EMAIL # a Brevo-verified sender, e.g. UniVox <no-reply@your-domain>
         sync: false
       - key: GEMINI_API_KEY # optional: empty = GENES reports "unavailable"
         sync: false

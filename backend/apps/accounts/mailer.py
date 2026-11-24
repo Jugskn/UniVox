@@ -19,7 +19,9 @@ def _send(subject: str, body: str, email: str) -> None:
     try:
         send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [email])
     except Exception as exc:
-        logger.error("email delivery failed: %s", type(exc).__name__)
+        logger.error(
+            "email delivery failed: %s status=%s", type(exc).__name__, getattr(exc, "status", "-")
+        )
 
 
 _SUBJECTS = {

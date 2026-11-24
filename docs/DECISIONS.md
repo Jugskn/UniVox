@@ -591,7 +591,7 @@ D-036 to D-039) while building the frontend. No business policy was changed.
 
 | ID | Decision | Needed before |
 |---|---|---|
-| D-020 | Production OTP email provider (free tier, no payment method). Options in D-046 | Deployment (code ready; owner chooses) |
+| D-020 | Production OTP email provider (free tier, no payment method). Brevo API, see D-046 | Deployment (code ready; verified sender needed) |
 | — | Final retention period for drafts cancelled by revocation (D-034) | Before such drafts may be cleaned up |
 | — | Reopening a closed survey and restoring a removed one (deferred since Phase 2) | Before either is built |
 
@@ -667,7 +667,29 @@ D-026, D-029 and D-030 are kept in their *History* lines.
   A GitHub-hosted scheduled workflow calls it every 30 minutes; cron-job.org or a local run are fallbacks.
 - No keep-alive pinging (burns free hours). Neon compute budget is documented in `docs/DEPLOYMENT.md` section 7.
 
-## D-046 Production email (resolves D-020 once chosen) - **Owner decision needed**
-- Implemented: SMTP via environment variables only; failures are swallowed and logged without address or code.
-- Choose: (1) Gmail SMTP with a dedicated account and App Password (recommended; delivers without owning a
-  domain, OTPs transit that account), or (2) Brevo SMTP free (300/day; weaker deliverability without a domain).
+## D-042 amendment: deploy gate without environment reviewers (2026-11-25)
+- GitHub Free private repositories do not support required reviewers or branch protection. The "production
+  environment with owner approval" in D-042 is withdrawn. The gate is now an owner-triggered `workflow_dispatch`
+  taking a full commit SHA; the workflow verifies the SHA is on `main` with a successful CI push run, deploys that
+  SHA to Render (`ref`) and Pages, and confirms the backend reports the same commit. No automatic deployment anywhere.
+
+## D-043 amendment: unspoofable client IP (2026-11-25)
+- The proxy remains. Render appends to a client-supplied `X-Forwarded-For`, so the earlier `NUM_PROXIES=2` scheme was
+  bypassable by calling the Render host directly. Now the Pages Function sends the client IP only together with a shared
+  secret (`PROXY_SECRET` / `UNIVOX_PROXY_SECRET`); the backend middleware trusts that address only with the right
+  secret and otherwise keys on the last `X-Forwarded-For` entry (the one Render added). `UNIVOX_NUM_PROXIES=1`.
+  Verification on the deployed service is in the acceptance checklist.
+
+## D-045 amendment: hourly maintenance, corrected Neon budget (2026-11-25)
+- Schedule is hourly (`7 * * * *`). Budget (assumptions: 0.25 CU minimum, 5 min suspend delay, ~30 s of work per call):
+  ~17 CU-hours/month for maintenance, ~47 with an example 4 h/day of use, against 100 CU-hours; an always-on Neon would use 180.
+  The earlier 30-minute estimate (~75) was a miscalculation (~33 by the same method).
+
+## D-046 Production email through Brevo's HTTPS API - Approved by owner instruction (2026-11-25)
+- Render Free blocks outbound SMTP (ports 25, 465, 587), so the SMTP option is withdrawn. Production email uses Brevo's
+  transactional API (`apps.common.brevo_email.BrevoEmailBackend`, stdlib, no new dependency); the key lives only in
+  `BREVO_API_KEY`; 10 s timeout; https-only; redirects refused; no key/code/address/content in logs; neutral 202 unchanged.
+  Development keeps the file-based mock; tests mock the HTTP layer.
+- **Unresolved prerequisite:** Brevo cannot authenticate free-mail senders (Gmail and similar), so a sender or domain
+  the owner can verify is required for reliable delivery. See `docs/DEPLOYMENT.md` section 6. This keeps D-020 open until
+  a verified sender exists and a real delivery test has passed.

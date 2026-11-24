@@ -1,3 +1,5 @@
+import hmac
+import ipaddress
 import re
 import uuid
 
@@ -46,4 +48,43 @@ class RequestSizeLimitMiddleware:
                 error_body("payload_too_large", f"The request body exceeds {self.limit} bytes."),
                 status=413,
             )
+        return self.get_response(request)
+
+
+class TrustedProxyClientIPMiddleware:
+    """Make the client IP used by throttles and audit events unspoofable (D-043).
+
+    The Cloudflare Pages proxy sends ``X-Univox-Proxy-Secret`` and ``X-Univox-Client-IP``
+    (from ``CF-Connecting-IP``). Only a request carrying the right secret may name its client
+    IP; ``X-Forwarded-For`` is then replaced by exactly that one address. Any other request
+    (for instance one sent straight to the onrender.com host) gets ``X-Forwarded-For`` reduced
+    to its LAST entry, the address Render's proxy appended itself, which a client cannot forge.
+    With one entry left, ``UNIVOX_NUM_PROXIES=1`` selects it. Inactive without a secret.
+    """
+
+    SECRET_META = "HTTP_X_UNIVOX_PROXY_SECRET"  # noqa: S105  (a header name, not a secret)
+    IP_META = "HTTP_X_UNIVOX_CLIENT_IP"
+
+    def __init__(self, get_response):
+        from django.conf import settings
+
+        self.get_response = get_response
+        self.secret = settings.UNIVOX_PROXY_SECRET
+
+    def __call__(self, request):
+        if self.secret:
+            meta = request.META
+            supplied = meta.pop(self.SECRET_META, "")
+            claimed = meta.pop(self.IP_META, "")
+            ip = None
+            if supplied and hmac.compare_digest(supplied.encode(), self.secret.encode()):
+                try:
+                    ip = str(ipaddress.ip_address(claimed.strip()))
+                except ValueError:
+                    ip = None
+            if ip is None:
+                forwarded = [p.strip() for p in meta.get("HTTP_X_FORWARDED_FOR", "").split(",")]
+                forwarded = [p for p in forwarded if p]
+                ip = forwarded[-1] if forwarded else meta.get("REMOTE_ADDR", "")
+            meta["HTTP_X_FORWARDED_FOR"] = ip
         return self.get_response(request)

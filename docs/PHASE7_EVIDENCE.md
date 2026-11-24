@@ -8,7 +8,7 @@ paid service or live Gemini request was used. Deferred acceptance tests are list
 
 | Commit | Milestone |
 |---|---|
-| `ff0fc08` | M7.1 production backend: DB cover storage, maintenance trigger, SMTP, deploy checks, migrate-on-start |
+| `ff0fc08` | M7.1 production backend: DB cover storage, maintenance trigger, SMTP (superseded by M7.5), deploy checks, migrate-on-start |
 | `d81a8e2` | M7.2 Cloudflare Pages same-origin proxy (API and WebSocket), SPA routing, security headers |
 | `6120a7a` | M7.3 Render blueprint, gated deploy and maintenance workflows, env templates, deployment guide, D-042 to D-046 |
 | (next) | M7.4 this evidence file, README and CI notes |
@@ -59,7 +59,7 @@ additive `0005` migration to the owner's local dev database when the dev stack w
 2. Render free has no cron, shell or pre-deploy command, hence start-time migrations, a token endpoint and a
    GitHub schedule (D-045), and admin bootstrap from the owner's PC.
 3. Neon free compute (100 CU-h/month) can be exhausted by frequent wakeups; health probes use `/live`, maintenance runs
-   every 30 min, and keep-alive pings are not used.
+   hourly (corrected in section 7), and keep-alive pings are not used.
 4. Object stores with free tiers need a card or a new dependency; covers live in Neon (1 GB shared) (D-044).
 5. Render Key Value free is volatile (25 MB, no persistence), acceptable for throttle counters and notifications only.
 
@@ -68,3 +68,27 @@ additive `0005` migration to the owner's local dev database when the dev stack w
 Blockers: no GitHub remote; no Neon, Render or Cloudflare accounts; no email provider chosen (D-046); the
 `D-043`/`D-044`/`D-045` proposals await owner approval; WebSocket pass-through through Pages is unproven until
 deployed. Exact steps: `docs/DEPLOYMENT.md` section 4.
+
+## 7. Compatibility correction (2026-11-25, commit M7.5)
+
+Independent verification found two blockers; both fixed, plus related items.
+
+| Finding | Fix |
+|---|---|
+| Render Free blocks SMTP 25/465/587 | `apps.common.brevo_email.BrevoEmailBackend` (Brevo HTTPS API, stdlib, 10 s timeout, https-only, no redirects, key from env only, no secrets/addresses/content logged, neutral responses kept). Dev mock and mocked tests retained. Deploy checks `W004/W005`. |
+| GitHub Free private: no environment reviewers | `deploy.yml` is `workflow_dispatch` with a full SHA: verifies checkout equals the SHA, SHA is on `main`, and a successful CI `push` run exists for exactly that SHA; deploys that SHA to Render (`&ref=`) and Pages; waits for `/health/live` `release` to equal it. No auto-deploy anywhere. Branch protection, also unavailable, is no longer relied on. |
+| Neon budget | Recomputed with stated assumptions (DEPLOYMENT.md section 7): hourly ~17 CU-h; the earlier 30 min figure was overstated (~75, correct ~33); always-on would be 180 > 100. |
+| IP spoofing via the Render host | `TrustedProxyClientIPMiddleware` + `PROXY_SECRET`; direct callers are keyed on the last (Render-appended) `X-Forwarded-For` entry; `UNIVOX_NUM_PROXIES=1`; deploy check `W006`. Assumption about Render's last entry flagged for deployed verification. |
+| Admin bootstrap | Command now also passes the production `UNIVOX_OTP_HASH_KEY` (audit fingerprints match production); `--no-deps` keeps local services out. |
+| Backups with Windows PowerShell | `>` redirection corrupts custom-format dumps in PowerShell 5.1; replaced by `pg_dump --file` inside the container on a mounted folder, plus `pg_restore --list` verification and a throw-away restore test. |
+| Cloud migrations | Documented: run at container start against Neon direct URL; additive-only rule; cold-start note. |
+| Render health probe host | `RENDER_EXTERNAL_HOSTNAME` is added to allowed hosts; probe path stays `/health/live`. Unconfirmed until first deploy. |
+
+Targeted tests (no full backend or Playwright run, no live Brevo or Gemini call):
+`test_phase7_corrections` (14 new: request shape and timeout, 401/network/timeout/5xx failures carry no data, https-only and key
+required, OTP endpoint stays 202 and leaks nothing when delivery fails, proxy-IP middleware accept/forge/invalid cases, rotating forged
+headers keep one identity, deploy checks, release marker), `test_phase7_production`, `test_foundation`, `test_auth`, `test_security`:
+91 passed. Ruff clean, deploy check clean, OpenAPI valid. Frontend proxy tests: 7 passed. YAML of all workflows valid.
+
+Unresolved owner prerequisites: Brevo verified sender/domain (free-mail senders cannot be authenticated), account availability,
+GitHub repo and provider accounts, and the deployed checks that are marked unproven (WebSocket through Pages, Render client-IP behaviour, health probe host).

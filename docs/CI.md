@@ -91,12 +91,15 @@ Playwright browser tests need the isolated Compose stack and are run locally
 docker run --rm -v "${PWD}rontend:/app" -v /app/node_modules -w /app node:24-slim sh -c "npm ci && npm run lint && npm run format:check && npm run typecheck && npm test && npm run build && npm audit --audit-level=high --omit=dev"
 ```
 
-## Deployment gate (Phase 7)
+## Deployment gate (Phase 7, corrected)
 
-`.github/workflows/deploy.yml` is triggered by `workflow_run` of this CI workflow and only
-continues when CI concluded `success` for a push to `main`; it deploys that exact commit
-(`head_sha`) and uses the `production` environment (owner approval). Render auto-deploy is off and
-Cloudflare Pages has no Git integration, so a push that skipped or failed CI cannot reach production.
-`.github/workflows/maintenance.yml` is a separate GitHub-hosted schedule (the self-hosted runner may be
-offline). Both stay inert until the repository, secrets and variables exist (`docs/DEPLOYMENT.md` 4.1 and 4.5).
-The deploy check step now fails on missing Redis, local cover storage or a non-TLS database URL.
+GitHub Free private repositories have no required reviewers or branch protection, so the gate is inside
+`.github/workflows/deploy.yml`, which is **owner-triggered only** (`workflow_dispatch`, input: the full
+40-character SHA). It checks out exactly that SHA, requires it to be an ancestor of `origin/main`, and requires a
+successful `ci.yml` `push` run on `main` for that same SHA (GitHub API), otherwise it stops before any deploy. It then
+deploys that SHA to Render (deploy hook `ref`) and to Cloudflare Pages (built from the checkout), and waits until
+`/api/v1/health/live` reports the same commit (`release`, from Render's `RENDER_GIT_COMMIT`). Render auto-deploy is
+off and Pages has no Git integration. `.github/workflows/maintenance.yml` is a separate hourly GitHub-hosted schedule
+(the self-hosted runner may be offline). Both stay inert until the repository, secrets and variables exist
+(`docs/DEPLOYMENT.md` 4.1 and 4.5). The deploy check step fails on missing Redis, local cover storage, a non-TLS
+database URL, a non-Brevo email backend or unlocked client-IP trust.
