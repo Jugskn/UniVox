@@ -163,18 +163,7 @@ export function useLiveResults(
   // Initial load, then the live subscription. Restarts from nothing when the viewer changes.
   useEffect(() => {
     if (!enabled || !surveyId) return;
-    if (knownDenial) {
-      seq.current += 1;
-      setState((s) => ({
-        ...initial,
-        phase: "unavailable",
-        unavailableReason: knownDenial,
-        connection: "stopped", // nothing to subscribe to; hides the "connecting" indicator
-        verifiedAt: null,
-        generation: s.generation + (s.doc ? 1 : 0),
-      }));
-      return;
-    }
+    if (knownDenial) return; // nothing to request or subscribe to
     seq.current += 1;
     load();
     if (!live) return () => clear();
@@ -238,8 +227,16 @@ export function useLiveResults(
     return () => clearInterval(timer);
   }, [connection, live, enabled, load, clear]);
 
+  const denied: LiveResultsState | null = knownDenial
+    ? {
+        ...initial,
+        phase: "unavailable",
+        unavailableReason: knownDenial,
+        connection: "stopped", // hides the "connecting" indicator
+      }
+    : null;
   return {
-    ...state,
+    ...(denied ?? state),
     refresh: load,
     retryLive: () => socket.current?.retryNow(),
   };
