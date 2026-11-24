@@ -79,6 +79,27 @@ describe("ResultsSocket", () => {
     s.stop();
   });
 
+  it("never calls close() on a socket that is still connecting (no browser warning)", () => {
+    const { s } = make();
+    s.start();
+    const ws = FakeSocket.last();
+    ws.close = vi.fn();
+    s.stop();
+    expect(ws.close).not.toHaveBeenCalled();
+    ws.readyState = 1;
+    ws.onopen?.(); // it closes itself the moment it opens
+    expect(ws.close).toHaveBeenCalledWith(1000);
+  });
+
+  it("ignores messages from a socket stopped while connecting", () => {
+    const { s, messages } = make();
+    s.start();
+    const ws = FakeSocket.last();
+    s.stop();
+    ws.receive({ type: "results.changed", survey: "s-1", version: "v", suppressed: false });
+    expect(messages).toHaveLength(0);
+  });
+
   it("resets the backoff after a successful open", () => {
     const { s } = make();
     s.start();

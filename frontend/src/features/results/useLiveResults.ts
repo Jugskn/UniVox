@@ -41,6 +41,17 @@ interface Options {
   live?: boolean;
   onSessionEnded?: () => void;
   socketFactory?: (url: string) => WebSocket;
+  /**
+   * Set when the list data already proves the API would refuse the results (see
+   * `resultsKnownDenial`): no REST request and no socket are made, and the panel shows the
+   * explanation the API's refusal would carry. The API still decides everything else.
+   */
+  knownDenial?: string | null;
+  /**
+   * Wait this long before opening the socket. Quick navigation, React Strict Mode's
+   * mount/unmount/mount and fast carousel paging then never open (and abort) a connection.
+   */
+  connectDelayMs?: number;
 }
 
 const initial: LiveResultsState = {
@@ -64,7 +75,15 @@ export function useLiveResults(
   refresh: () => void;
   retryLive: () => void;
 } {
-  const { enabled = true, viewerKey, live = true, onSessionEnded, socketFactory } = options;
+  const {
+    enabled = true,
+    viewerKey,
+    live = true,
+    onSessionEnded,
+    socketFactory,
+    knownDenial = null,
+    connectDelayMs = 0,
+  } = options;
   const [state, setState] = useState<LiveResultsState>(initial);
   const seq = useRef(0);
   const controller = useRef<AbortController | null>(null);
@@ -144,6 +163,18 @@ export function useLiveResults(
   // Initial load, then the live subscription. Restarts from nothing when the viewer changes.
   useEffect(() => {
     if (!enabled || !surveyId) return;
+    if (knownDenial) {
+      seq.current += 1;
+      setState((s) => ({
+        ...initial,
+        phase: "unavailable",
+        unavailableReason: knownDenial,
+        connection: "stopped", // nothing to subscribe to; hides the "connecting" indicator
+        verifiedAt: null,
+        generation: s.generation + (s.doc ? 1 : 0),
+      }));
+      return;
+    }
     seq.current += 1;
     load();
     if (!live) return () => clear();
@@ -175,13 +206,25 @@ export function useLiveResults(
       },
     });
     socket.current = s;
-    s.start();
+    const starter = connectDelayMs > 0 ? setTimeout(() => s.start(), connectDelayMs) : (s.start(), undefined);
     return () => {
+      clearTimeout(starter);
       s.stop();
       socket.current = null;
       clear();
     };
-  }, [enabled, surveyId, viewerKey, live, load, clear, onMessage, socketFactory]);
+  }, [
+    enabled,
+    surveyId,
+    viewerKey,
+    live,
+    load,
+    clear,
+    onMessage,
+    socketFactory,
+    knownDenial,
+    connectDelayMs,
+  ]);
 
   // While live updates are down (but not refused), revalidate sparingly over REST.
   const connection = state.connection;

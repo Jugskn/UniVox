@@ -6,6 +6,7 @@ import type { PublicSurvey, QuestionResult } from "@/api/types";
 import { useAuth } from "@/auth/AuthProvider";
 import { GlassStatusPill } from "@/components/ui/Badge";
 import { useLiveResults } from "@/features/results/useLiveResults";
+import { resultsKnownDenial } from "@/features/results/access";
 import { cardAction } from "@/features/surveys/eligibility";
 import { PARTICIPATION_LABEL, cn, formatNumber, formatPercent, formatRange, initials } from "@/lib/format";
 import { SurveyCover } from "./SurveyCover";
@@ -56,10 +57,14 @@ function firstChoiceQuestion(questions: QuestionResult[]): QuestionResult | unde
 
 /** The main carousel card. It previews released results live, like the reference. */
 export function ActiveSurveyCard({ survey }: { survey: PublicSurvey }) {
-  const { viewerKey } = useAuth();
+  const { me, viewerKey, isCreator, isAdmin } = useAuth();
+  const knownDenial = resultsKnownDenial(survey, { signedIn: Boolean(me), isCreator, isAdmin });
   const live = useLiveResults(survey.id, (id, o) => surveysApi.results(id, o), {
     viewerKey,
-    enabled: survey.status !== "SCHEDULED",
+    // Cards whose results are known to be withheld make no request at all (no 403 noise);
+    // paging quickly through the carousel never opens a socket for a card you passed.
+    knownDenial,
+    connectDelayMs: 350,
   });
   const doc = live.doc && !live.doc.suppressed ? live.doc : null;
   const preview = doc ? firstChoiceQuestion(doc.questions) : undefined;

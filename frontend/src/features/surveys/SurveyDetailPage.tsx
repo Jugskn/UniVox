@@ -27,6 +27,7 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { Alert, PageLoader } from "@/components/ui/Feedback";
 import { SurveyCover } from "@/features/discovery/SurveyCover";
 import { WithdrawDialog } from "@/features/participation/WithdrawDialog";
+import { resultsKnownDenial } from "@/features/results/access";
 import { ResultsBody } from "@/features/results/ResultsPanel";
 import { useLiveResults } from "@/features/results/useLiveResults";
 import {
@@ -40,7 +41,7 @@ import { participationView } from "./eligibility";
 
 export function SurveyDetailPage() {
   const { id = "" } = useParams();
-  const { me, viewerKey, refresh: refreshMe } = useAuth();
+  const { me, viewerKey, isCreator, isAdmin, refresh: refreshMe } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -62,6 +63,10 @@ export function SurveyDetailPage() {
   const results = useLiveResults(id, (sid, o) => surveysApi.results(sid, o), {
     viewerKey,
     enabled: survey.isSuccess && survey.data.status !== "SCHEDULED",
+    knownDenial: survey.isSuccess
+      ? resultsKnownDenial(survey.data, { signedIn: Boolean(me), isCreator, isAdmin })
+      : null,
+    connectDelayMs: 150,
     onSessionEnded: () => void refreshMe(),
   });
 

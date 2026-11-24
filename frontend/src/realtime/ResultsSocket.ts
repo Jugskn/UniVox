@@ -247,7 +247,16 @@ export class ResultsSocket {
   private closeSocket(code: number): void {
     const ws = this.ws;
     this.ws = null;
-    if (ws && ws.readyState <= 1) {
+    if (!ws) return;
+    if (ws.readyState === 0) {
+      // Closing a socket that is still CONNECTING makes the browser log "WebSocket is closed
+      // before the connection is established". Detach it (our handlers already ignore
+      // replaced sockets) and let it close itself the moment it opens.
+      ws.onmessage = ws.onclose = ws.onerror = null;
+      ws.onopen = () => ws.close(code);
+      return;
+    }
+    if (ws.readyState === 1) {
       try {
         ws.close(code);
       } catch {

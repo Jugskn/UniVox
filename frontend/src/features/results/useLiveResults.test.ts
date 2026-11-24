@@ -153,6 +153,7 @@ describe("useLiveResults", () => {
     const { hook, pending } = setup("u-1");
     await act(async () => pending[0]!.resolve(released()));
     const first = FakeSocket.last();
+    act(() => first.open());
     hook.rerender({ viewerKey: "anon" });
     await waitFor(() => expect(FakeSocket.instances.length).toBe(2));
     expect(first.closedWith).toBe(1000);
@@ -162,7 +163,50 @@ describe("useLiveResults", () => {
   it("closes the subscription on unmount", () => {
     const { hook } = setup();
     const s = FakeSocket.last();
+    act(() => s.open());
     hook.unmount();
     expect(s.closedWith).toBe(1000);
+  });
+
+  it("makes no request and opens no socket when the denial is already known", () => {
+    const { fetcher } = controlledFetcher();
+    const hook = renderHook(() =>
+      useLiveResults("s-1", fetcher, {
+        viewerKey: "anon",
+        socketFactory: fakeFactory,
+        knownDenial: "after_closing",
+      }),
+    );
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(FakeSocket.instances).toHaveLength(0);
+    expect(hook.result.current.phase).toBe("unavailable");
+    expect(hook.result.current.unavailableReason).toBe("after_closing");
+    expect(hook.result.current.doc).toBeNull();
+  });
+
+  it("opens no socket for a card that is passed before the connect delay elapses", () => {
+    vi.useFakeTimers();
+    try {
+      const { fetcher } = controlledFetcher();
+      const hook = renderHook(
+        (props: { id: string }) =>
+          useLiveResults(props.id, fetcher, {
+            viewerKey: "anon",
+            socketFactory: fakeFactory,
+            connectDelayMs: 300,
+          }),
+        { initialProps: { id: "a" } },
+      );
+      hook.rerender({ id: "b" });
+      hook.rerender({ id: "c" });
+      act(() => void vi.advanceTimersByTime(299));
+      expect(FakeSocket.instances).toHaveLength(0);
+      act(() => void vi.advanceTimersByTime(1));
+      expect(FakeSocket.instances).toHaveLength(1);
+      expect(FakeSocket.last().url).toContain("/c/");
+      hook.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
