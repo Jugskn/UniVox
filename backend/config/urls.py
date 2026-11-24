@@ -1,6 +1,8 @@
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+from apps.maintenance.views import MaintenanceTriggerView
+
 api_v1 = [
     path("health/", include("apps.common.urls")),
     path("auth/", include("apps.accounts.urls")),
@@ -14,6 +16,7 @@ api_v1 = [
     path("", include("apps.organizations.urls")),
     path("", include("apps.surveys.urls")),
     path("", include("apps.responses.urls")),
+    path("maintenance/run/", MaintenanceTriggerView.as_view(), name="maintenance-run"),
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
     path("schema/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="schema-docs"),
 ]

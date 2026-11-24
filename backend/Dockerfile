@@ -26,4 +26,5 @@ USER app
 EXPOSE 8000
 # Daphne serves HTTP and WebSockets (D-022). Scale with more instances behind the proxy;
 # they share state through Redis (REDIS_URL).
-CMD ["sh", "-c", "daphne --bind 0.0.0.0 --port ${PORT:-8000} --access-log - config.asgi:application"]
+# scripts/start.sh applies migrations first (Render's free plan has no pre-deploy command).
+CMD ["sh", "scripts/start.sh"]

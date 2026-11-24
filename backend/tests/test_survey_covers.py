@@ -326,7 +326,7 @@ def test_missing_or_tampered_file_is_not_found(survey_env, _isolated_media):
 def test_deploy_check_flags_local_cover_storage(settings):
     from apps.surveys.checks import cover_storage_is_not_local
 
-    assert [m.id for m in cover_storage_is_not_local()] == ["univox.I001"]
+    assert [m.id for m in cover_storage_is_not_local()] == ["univox.W001"]
     settings.STORAGES = {
         **settings.STORAGES,
         "covers": {"BACKEND": "storages.backends.s3.S3Storage", "OPTIONS": {}},

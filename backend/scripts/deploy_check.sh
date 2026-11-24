@@ -8,4 +8,9 @@ UNIVOX_OTP_HASH_KEY="$(gen)"
 UNIVOX_PARTICIPATION_GUARD_KEY="$(gen)"
 UNIVOX_RESPONDENT_KEY_SECRET="$(gen)"
 export DJANGO_SECRET_KEY UNIVOX_OTP_HASH_KEY UNIVOX_PARTICIPATION_GUARD_KEY UNIVOX_RESPONDENT_KEY_SECRET
+# Production-shaped placeholders (the check never connects): TLS database, Redis, durable covers.
+DATABASE_URL="postgres://u:p@db.example.invalid:5432/univox?sslmode=require"
+REDIS_URL="rediss://:p@redis.example.invalid:6379/0"
+UNIVOX_COVER_STORAGE_BACKEND="apps.surveys.db_storage.DatabaseStorage"
+export DATABASE_URL REDIS_URL UNIVOX_COVER_STORAGE_BACKEND
 exec python manage.py check --deploy --fail-level WARNING

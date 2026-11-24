@@ -1,12 +1,8 @@
-"""Deploy-time reminder: local cover storage is not production storage (CLAUDE.md, D-023).
-
-Render's filesystem is ephemeral, so production must point STORAGES["covers"] at an object
-store before launch (Phase 7). This is reported as Info, not a Warning, because the CI deploy
-check fails on warnings and no provider has been chosen yet; Phase 7 raises it to an Error.
-"""
+"""Deploy-time checks (Phase 7): production must not keep covers, or reach the database,
+in an unsafe way. Warnings, so the CI deploy check (``--fail-level WARNING``) fails."""
 
 from django.conf import settings
-from django.core.checks import Info, Tags, register
+from django.core.checks import Tags, Warning, register
 
 LOCAL_BACKENDS = {"django.core.files.storage.FileSystemStorage"}
 
@@ -16,11 +12,28 @@ def cover_storage_is_not_local(app_configs=None, **kwargs):
     backend = settings.STORAGES.get("covers", {}).get("BACKEND", "")
     if backend in LOCAL_BACKENDS:
         return [
-            Info(
+            Warning(
                 "Survey cover images use local file storage.",
-                hint="Configure an object-storage backend for STORAGES['covers'] before "
-                "production; Render's filesystem is ephemeral (D-023, Phase 7).",
-                id="univox.I001",
+                hint="Set UNIVOX_COVER_STORAGE_BACKEND=apps.surveys.db_storage.DatabaseStorage "
+                "(or an object store); Render's filesystem is ephemeral (D-023, D-042).",
+                id="univox.W001",
+            )
+        ]
+    return []
+
+
+@register(Tags.security, deploy=True)
+def database_uses_tls(app_configs=None, **kwargs):
+    db = settings.DATABASES["default"]
+    host = db.get("HOST", "")
+    sslmode = db.get("OPTIONS", {}).get("sslmode", "prefer")
+    private = host in ("", "localhost", "127.0.0.1", "db") or settings.UNIVOX_DB_PRIVATE_NETWORK
+    if not private and sslmode not in ("require", "verify-ca", "verify-full"):
+        return [
+            Warning(
+                "The database connection is not forced to use TLS.",
+                hint="Add ?sslmode=require to DATABASE_URL (Neon requires it).",
+                id="univox.W003",
             )
         ]
     return []

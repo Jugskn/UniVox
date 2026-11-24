@@ -433,3 +433,18 @@ class SurveyRemoval(models.Model):
 
     def __str__(self):
         return f"removal of {self.survey_id} ({self.reason_category})"
+
+
+class StoredFile(models.Model):
+    """A blob for ``apps.surveys.db_storage.DatabaseStorage`` (persistent cover storage).
+
+    Holds only processed cover images under random generated names; never user file names.
+    """
+
+    name = models.CharField(max_length=120, unique=True)
+    content = models.BinaryField()
+    size = models.PositiveIntegerField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self):
+        return self.name

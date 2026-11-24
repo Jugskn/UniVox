@@ -99,6 +99,8 @@ DATABASES = {
         conn_health_checks=True,
     )
 }
+# Set only when the database sits on a private network that terminates TLS elsewhere.
+UNIVOX_DB_PRIVATE_NETWORK = env_bool("UNIVOX_DB_PRIVATE_NETWORK", False)
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTH_USER_MODEL = "accounts.User"
@@ -219,8 +221,14 @@ UNIVOX_MAX_REQUEST_BYTES = env_int("UNIVOX_MAX_REQUEST_BYTES", 2 * 1024 * 1024 +
 DATA_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
 
-# --- Email (mocked in development; real provider pending D-020) ---
+# --- Email (file-based mock in development; SMTP in production, D-020/D-044) ---
 EMAIL_BACKEND = env("EMAIL_BACKEND", "django.core.mail.backends.filebased.EmailBackend")
+EMAIL_HOST = env("EMAIL_HOST")
+EMAIL_PORT = env_int("EMAIL_PORT", 587)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_TIMEOUT = env_int("EMAIL_TIMEOUT", 10)
 EMAIL_FILE_PATH = env("EMAIL_FILE_PATH", str(BASE_DIR / "var" / "mail"))
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "UniVox <no-reply@univox.invalid>")
 
@@ -255,6 +263,7 @@ REST_FRAMEWORK = {
         "responses_user": env("UNIVOX_THROTTLE_RESPONSES_USER", "60/hour"),
         "responses_ip": env("UNIVOX_THROTTLE_RESPONSES_IP", "300/hour"),
         # Phase 5: GENES generation calls per creator account (free-tier quota is small).
+        "maintenance_trigger": env("UNIVOX_THROTTLE_MAINTENANCE_TRIGGER", "60/hour"),
         "genes_user": env("UNIVOX_THROTTLE_GENES_USER", "10/hour"),
     },
     "NUM_PROXIES": env_int("UNIVOX_NUM_PROXIES", 0) or None,
@@ -376,6 +385,8 @@ UNIVOX_WEBSOCKET_ALLOWED_ORIGINS = env_list(
 UNIVOX_MAINTENANCE = {
     "RETENTION_INTERVAL_SECONDS": env_int("UNIVOX_MAINTENANCE_RETENTION_INTERVAL_SECONDS", 86400),
 }
+# Phase 7: bearer token for POST /api/v1/maintenance/run/ (empty = endpoint disabled).
+UNIVOX_MAINTENANCE_TOKEN = env("UNIVOX_MAINTENANCE_TOKEN")
 UNIVOX_CSV_IMPORT = {
     "MAX_BYTES": env_int("UNIVOX_CSV_IMPORT_MAX_BYTES", 1024 * 1024),
     "MAX_ROWS": env_int("UNIVOX_CSV_IMPORT_MAX_ROWS", 5000),

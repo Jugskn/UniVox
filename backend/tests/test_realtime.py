@@ -493,7 +493,7 @@ def test_deploy_check_reports_missing_redis(settings):
     from apps.realtime.checks import shared_redis_configured
 
     settings.REDIS_URL = ""
-    assert [m.id for m in shared_redis_configured()] == ["univox.I002"]
+    assert [m.id for m in shared_redis_configured()] == ["univox.W002"]
     settings.REDIS_URL = "redis://x"
     settings.CHANNEL_LAYERS = {"default": {"BACKEND": "channels_redis.core.RedisChannelLayer"}}
     assert shared_redis_configured() == []
