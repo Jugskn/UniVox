@@ -325,6 +325,70 @@ Approved on 2026-11-24 as follows.
   retention policy is approved**. No final retention duration is set.
 - Administrators can see the marker.
 
+## D-035 Participation-guard identifier — Approved (2026-11-24)
+*History:* the Phase 3 report described the guard as derived from the email, while D-012
+speaks of "a stable institutional identifier"; the owner asked for verification.
+- **Finding:** the authoritative stable identifier is the **normalized institutional email
+  of the membership record**. It is required, unique, verified by OTP, and cannot change
+  (Phase 1 defaults, D-005, D-006). The university ID (`institutional_id`) is optional, so
+  it cannot be the only identifier. The email-based guard therefore matches the approved
+  architecture and stays.
+- **Correction:** when the linked record has a university ID, a second guard keyed on the
+  normalized ID (whitespace removed, upper case) is stored too, under the same guard key with
+  its own domain separator. Either guard blocks a second submission, so replacing a record
+  with one under a new email but the same ID no longer allows answering again.
+- **Compatibility:** guards written before D-035 hold only the email guard and keep working
+  unchanged. Nothing is migrated, regenerated or deleted. The existing rotation support
+  (`*_PREVIOUS`) covers both kinds.
+
+## D-036 AFTER_PARTICIPATION results entitlements — Approved in principle (2026-11-24); retention period pending
+*History:* Phase 3 removed participants' access to `AFTER_PARTICIPATION` results 30 days
+after closure, when participation records are deleted. D-031 sets no such expiry.
+- When participation records are deleted (30 days after a survey's end, D-013, unchanged),
+  each counted respondent of an `AFTER_PARTICIPATION` survey gets a **results entitlement**:
+  `HMAC(UNIVOX_RESPONDENT_KEY_SECRET, "results-entitlement" + respondent key)`, written just
+  before that key is erased. Stored: survey id, the keyed value, the day it was written,
+  and an expiry. It holds no answers, no text, no account id, and no link to a submission.
+  It is not the guard and is never returned by the API.
+- It only satisfies the "after participation" timing. Audience, the five-respondent
+  threshold and removal rules apply as before. Account withdrawal deletes it. Removed
+  surveys and expired rows are purged by the `results-entitlements` retention task.
+- **Retention period: pending owner approval.** It is configured by
+  `UNIVOX_RESULTS_ENTITLEMENT_RETENTION_DAYS`, which defaults to **0 (disabled)**. While it
+  is 0, no entitlement is written and behaviour is unchanged. Proposed: the end of the
+  four-year closed-survey archive; any configured value is capped at that archive end.
+  Activating it needs an explicit approval of the duration.
+
+## D-037 Public text moderation — Approved (2026-11-24)
+- Only administrators approve or reject text intended for public display. Survey creators
+  cannot moderate, not even their own surveys.
+- Only an approved, de-identified copy is shown. Pending and rejected text is never public.
+  Moderation respects visibility, results access, withdrawal and retention, and is audited
+  without the text. *(Implemented in Phase 3 and verified; no code change.)*
+
+## D-038 Private text responses — Approved (2026-11-24)
+- Only currently assigned creators of the owning organization read private text, subject
+  to the results rules. Administrators, former creators, other organizations and the public
+  cannot.
+- The five-respondent threshold applies per question. After closure, the texts still held
+  must also number at least five.
+- No identities, HMAC values, ids, timestamps or links between questions are returned.
+  Direct identifiers and likely names in the text are replaced by placeholders
+  (`[removed: email]`, and so on), and each item lists what was removed.
+- Private text is **not** guaranteed anonymous: authors may describe themselves in ways no
+  screener catches. The 30-day raw-text retention and withdrawal apply.
+
+## D-039 Withdrawal confirmation — Approved (2026-11-24)
+- Withdrawing a survey response requires the exact word `WITHDRAW` (case-sensitive, no
+  extra spaces). Otherwise the request is refused with an explanation that withdrawal is
+  permanent and that the member cannot answer the survey again. Withdrawal stays
+  idempotent; the active and closed rules (D-027) and snapshots are unchanged. Withdrawals
+  are not audited per person.
+
+D-034 was **reaffirmed on 2026-11-24**: revocation-cancelled drafts are kept, with marker,
+reason and original schedule, until a final retention period is approved. Neither
+`retention_cleanup` nor `run_maintenance` deletes them.
+
 ## Phase 2 implementation defaults (2026-11-23) — owner may revise
 These are parameter choices inside approved decisions, not new architecture.
 
@@ -369,12 +433,12 @@ These are parameter choices inside approved decisions, not new architecture.
 
 ## Phase 3 implementation defaults (2026-11-24) — owner may revise
 These are parameter and design choices made inside the approved decisions (D-009, D-010,
-D-012, D-013, D-022, D-026, D-027, D-029, D-030, D-031, D-033). Items marked **(review)**
-are interpretations the owner should confirm.
+D-012, D-013, D-022, D-026, D-027, D-029, D-030, D-031, D-033). The items once marked
+"(review)" were resolved on 2026-11-24 by D-036 to D-039.
 
-- **Identifiers (D-012).** Survey guard = HMAC-SHA256(`UNIVOX_PARTICIPATION_GUARD_KEY`,
-  survey id + normalized institutional email); stored alone with the survey id and the
-  *day*, never joined to answers. Respondent key = HMAC-SHA256(`UNIVOX_RESPONDENT_KEY_SECRET`,
+- **Identifiers (D-012, D-035).** Survey guard = HMAC-SHA256(`UNIVOX_PARTICIPATION_GUARD_KEY`,
+  survey id + normalized institutional email), plus a university-ID guard when the record
+  has an ID (D-035); stored alone with the survey id and the *day*, never joined to answers. Respondent key = HMAC-SHA256(`UNIVOX_RESPONDENT_KEY_SECRET`,
   a new separate secret, survey id + a random per-account salt). Neither is ever returned
   by the API, logged or broadcast. Production refuses weak or reused values for both.
 - **Key rotation and recovery.** Set the old value as `*_PREVIOUS` while rotating; lookups
@@ -389,7 +453,7 @@ are interpretations the owner should confirm.
 - **Response withdrawal** (one survey) is final: the guard stays, so the member cannot answer
   again. Answers and raw text are deleted at once, while active or after closure. After
   closure the frozen snapshot keeps the released results unchanged (D-027) and the link is
-  severed. A confirmation (`"WITHDRAW"`) is required. **(review)**
+  severed. A confirmation (`"WITHDRAW"`) is required (approved as D-039).
 - **Revision** needs `allow_response_revision`, an open survey and current eligibility; it
   replaces the whole questionnaire. Only a revision number and a day are recorded; earlier
   answers are not kept (data minimization). No post-closure revisions.
@@ -413,10 +477,10 @@ are interpretations the owner should confirm.
 - **Text release.** Public text: only for `PUBLIC_AFTER_MODERATION` surveys, only the
   moderator's de-identified copy, only to viewers allowed to see results, and only when the
   survey and the question pass the threshold. **Administrators moderate**; creators do not
-  moderate their own surveys' text. **(review)** Creators read raw text only of `PRIVATE`
-  surveys (the Phase 2 meaning of PRIVATE: "private to the organization's creators"),
-  threshold-gated, shuffled, without ids or times. Administrators never read private raw
-  text (D-033); they read raw text only in the moderation queue. **(review)**
+  moderate their own surveys' text (approved as D-037). Creators read text only of `PRIVATE`
+  surveys, threshold-gated, shuffled, without ids or times, with identifiers redacted
+  (approved and extended as D-038). Administrators never read private raw text (D-033); they
+  read raw text only in the moderation queue.
 - **Moderation.** States PENDING, APPROVED, REJECTED, WITHDRAWN, EXPIRED. Approval requires
   `confirm_deidentified`; it is refused while the deterministic screener finds a direct
   identifier (email, phone, ID-like number, link, handle) in the public version, and softer
@@ -426,9 +490,9 @@ are interpretations the owner should confirm.
 - **Retention (D-013, D-026).** 30 days after a survey's end: raw text deleted, pending
   moderation expires, approved public text kept (except for removed surveys, where it
   expires); participation guards, withdrawn shells and revision metadata deleted, and all
-  remaining answers severed from respondent keys. A consequence: `AFTER_PARTICIPATION`
-  results stay visible to participants only while participation records exist (30 days after
-  closure); afterwards only creators and administrators see them. **(review)** Counted
+  remaining answers severed from respondent keys. `AFTER_PARTICIPATION` access after that
+  point is handled by D-036 (results entitlements; disabled until its retention period is
+  approved). Counted
   anonymous answers and snapshots stay with the closed-survey archive. Archive deletion after
   4 years is **reported, not performed**, until a procedure is approved.
 - **Push (D-022).** WebSocket path `/ws/v1/surveys/{id}/results/`. Notifications carry no
@@ -449,6 +513,7 @@ are interpretations the owner should confirm.
 |---|---|---|
 | D-020 | Production OTP email provider (free tier, no payment method) | Phase 7 (dev uses a mock) |
 | — | Final retention period for drafts cancelled by revocation (D-034) | Before such drafts may be cleaned up |
+| — | Retention period of AFTER_PARTICIPATION results entitlements (D-036; proposed: the 4-year archive end) | Before `UNIVOX_RESULTS_ENTITLEMENT_RETENTION_DAYS` is set above 0 |
 | — | Reopening a closed survey and restoring a removed one (deferred since Phase 2) | Before either is built |
 
 D-023, D-024, D-025, D-027 and D-028 were approved on 2026-11-23, and D-022, D-026, D-029,
