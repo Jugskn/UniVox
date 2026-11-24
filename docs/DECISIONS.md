@@ -517,6 +517,42 @@ D-012, D-013, D-022, D-026, D-027, D-029, D-030, D-031, D-033). The items once m
 - **ASGI server.** Daphne replaces Gunicorn (HTTP and WebSockets in one process) in the
   production image; `runserver` serves ASGI in development.
 
+## Phase 4 implementation defaults (2026-11-24) — owner may revise
+Choices made inside approved decisions (D-003, D-021, D-022, D-025, D-029, D-031, D-033,
+D-036 to D-039) while building the frontend. No business policy was changed.
+
+- **Stack (D-003).** React 19 + TypeScript (strict) + Tailwind CSS 4 on Vite 8, React Router
+  7, TanStack Query 5, react-hook-form + zod, lucide icons. TypeScript stays on 5.9 because
+  the OpenAPI type generator and typescript-eslint do not support 6/7 yet. ESLint stays on
+  9 because `eslint-plugin-jsx-a11y` does not support ESLint 10; it is a development tool
+  only. npm with an exact-pinned lockfile.
+- **No chart library.** Results are horizontal bars drawn with CSS, each with its label and
+  value as visible text, plus a table alternative. No tooltips or hidden attributes carry
+  figures, so suppressed values cannot leak through a chart widget.
+- **Same-origin in development (D-021).** The browser uses only `http://localhost:5173`;
+  Vite proxies `/api` and `/ws` to Django. Cookies, CSRF and the WebSocket Origin check
+  behave as with the planned production proxy. `localhost` and `127.0.0.1` are not mixed.
+- **Session handling.** Nothing renders until `GET /auth/me` answers. Login, logout, any 401
+  and any change of roles, organizations or membership drop every cached server response;
+  query keys also carry the account id.
+- **Results state (D-022, D-029).** Figures live in component memory only, never in the query
+  cache or browser storage. A push notice with `suppressed` not `false`, a lost connection,
+  4401 or 4403 clears them before revalidating over REST. Responses carry a sequence number
+  so an older answer can never restore withheld figures. While disconnected, REST is
+  re-checked every 30 s (the API's "sparingly"); offline, figures stay hidden.
+- **Questionnaire.** One question per step and a review step; nothing is saved before submit
+  (no draft-answer storage). `Idempotency-Key` per questionnaire visit, reused on retry.
+- **My Responses.** Built from `viewer_participation` on the survey list. Surveys the member
+  can no longer discover are not listed; no new identity-linked history was added.
+- **Creator colleges list.** New read-only `GET /api/v1/creator/colleges/` (active creators;
+  code and name of active colleges) because creators set eligibility by college code and the
+  list existed only under `/admin/`. Tests and a permission-matrix row added.
+- **Photos and branding.** No university photos or logos. The backdrop is an original
+  gradient; the mark and wordmark are original SVG/CSS following the reference.
+- **Browser tests** run against an isolated Compose project (`univox-e2e`, API on 8100, its
+  own volume, media and mail folders, higher throttles, no notice coalescing), reset and
+  reseeded per run. The development database is never touched.
+
 ## Pending decisions (not covered by the restored Phase 0 list)
 
 | ID | Decision | Needed before |
@@ -542,3 +578,11 @@ D-026, D-029 and D-030 are kept in their *History* lines.
 - **N-3:** Phase ordering: `CLAUDE.md` lists "org authorization" under Phase 2. The approved
   Phase 1 plan brings organizations, accreditation requests and creator assignments forward
   into M1.5. Survey-level organization authorization stays in Phase 2.
+- **N-4 (2026-11-24): phase numbering.** `CLAUDE.md` lists AI analysis as Phase 4 and the
+  frontend as Phase 5. On 2026-11-24 the owner authorized "Phase 4: complete frontend
+  development and backend integration" and named the AI assistant as a later phase. The
+  owner's instruction is followed: Phase 4 = frontend and integration, Phase 5 = AI analysis.
+  Content and scope of both phases are unchanged; only the order is swapped. D-003's
+  "Phase 5 only" and D-011's "implemented in Phase 4" refer to the original numbering.
+  Phase 3 was recorded as owner-accepted for progression with one qualification (see
+  `docs/CHECKLIST.md`).

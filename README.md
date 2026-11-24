@@ -10,12 +10,13 @@ An ITSD 85 project for a single university. The work goes backend first, then fr
 | 0 | Requirements, architecture and decisions | Done (`docs/DECISIONS.md`) |
 | 1 | Backend foundation: accounts/OTP, memberships, roles, audit, organizations, privacy | Accepted |
 | 2 | Surveys: authoring, questions, covers, publication and lifecycle, discovery, eligibility, admin oversight | Accepted |
-| **3** | **Participation, anonymous responses, privacy-preserving results, text moderation, real-time updates, scheduled maintenance** | **Implemented and verified; owner acceptance pending** (`docs/CHECKLIST.md`, `docs/PHASE3_EVIDENCE.md`) |
-| 4–7 | AI analysis, frontend, integration, deployment | Not started |
+| 3 | Participation, anonymous responses, privacy-preserving results, text moderation, real-time updates, scheduled maintenance | Accepted for progression, with one qualification (`docs/CHECKLIST.md`) |
+| **4** | **Web frontend (React) and backend integration: carousel, questionnaire, live results, creator and admin dashboards** | **Implemented and verified; owner acceptance pending** (`docs/CHECKLIST.md`, `docs/PHASE4_EVIDENCE.md`) |
+| 5–7 | AI question analysis, further integration, deployment | Not started (order per `docs/DECISIONS.md` N-4) |
 
 Stack: Python 3.13, Django 5.2 LTS, Django REST Framework, Django Channels (Daphne),
 PostgreSQL 17, Redis 8, Docker Compose.
-Frontend (Phase 5): React + TypeScript + Tailwind CSS.
+Frontend: React 19 + TypeScript + Tailwind CSS 4 on Vite (`frontend/`, `docs/FRONTEND.md`).
 
 ## Repository layout
 
@@ -32,9 +33,11 @@ backend/            Django project (config/ settings, apps/ domain apps, tests/)
                     access, text screening and moderation, response retention, demo data
   apps/realtime     WebSocket consumer, origin check, data-free notifications
   apps/maintenance  scheduled maintenance runner, advisory locks, run log
-design-references/  univox-interface.png (the only visual reference, for Phase 5)
-docs/               DECISIONS.md, CHECKLIST.md, API.md, CI.md, PHASE1_EVIDENCE.md,
-                    PHASE2_EVIDENCE.md, PHASE3_EVIDENCE.md
+frontend/           React app (src/), Playwright tests (e2e/), OpenAPI snapshot (openapi/)
+design-references/  univox-interface.png (the only visual reference)
+docs/               DECISIONS.md, CHECKLIST.md, API.md, CI.md, FRONTEND.md,
+                    PHASE1..4_EVIDENCE.md, evidence/phase4/ (screenshots)
+docker-compose.e2e.yml  isolated backend for the browser tests
 scripts/ci/         repository hygiene check
 .github/workflows/  ci.yml (self-hosted runner; not active until a repo exists)
 ```
@@ -374,6 +377,125 @@ uv pip compile requirements.in --generate-hashes --python-version 3.13 --python-
 uv pip compile requirements-dev.in --generate-hashes --python-version 3.13 --python-platform linux -o requirements-dev.txt
 ```
 
+## Run the web application (Phase 4)
+
+Prerequisites: the backend running as above (`docker compose up -d --wait`, demo data
+seeded with a password you chose) and Node.js 22.12+ (24 tested) on the host.
+
+```powershell
+cd D:\Development\UniVox\frontend
+npm ci            # first time only: installs the exact locked versions
+npm run dev       # serves http://localhost:5173
+```
+
+Open **<http://localhost:5173>** (use `localhost`, not `127.0.0.1`: the backend's CSRF,
+CORS and WebSocket allow-lists name `http://localhost:5173`). The dev server forwards
+`/api` and `/ws` to `http://127.0.0.1:8000`, so the browser sees a single origin, as in the
+planned production setup. Architecture, routes and security notes: `docs/FRONTEND.md`.
+
+Sign in with the demo accounts (password: the one you passed to `seed_demo_data`):
+
+| Account | Lands on |
+|---|---|
+| `demo.participant@cmu.edu.ph` (year-3 CAS student) | the carousel |
+| `demo.creator@cmu.edu.ph` (creator for "UniVox Demo Society") | `/creator` |
+| `demo.admin@cmu.edu.ph` (administrator) | `/admin` |
+
+Frontend checks (all also run in CI, see `docs/CI.md`):
+
+```powershell
+npm run lint; npm run format:check; npm run typecheck; npm test; npm run build; npm audit
+```
+
+### Browser tests (Playwright, isolated backend)
+
+The end-to-end tests change data, so they use a separate Compose project, `univox-e2e`
+(API on `127.0.0.1:8100`, its own database volume and mail/media folders). Each run
+**resets and reseeds only that project**; your development database is never touched.
+
+```powershell
+cd D:\Development\UniVox\frontend
+npx playwright install chromium      # first time only (downloads the test browser)
+npm run e2e                          # resets univox-e2e, starts it, runs 12 tests
+# When finished, remove the isolated stack and its volume (only the e2e project):
+cd ..
+docker compose -p univox-e2e -f docker-compose.yml -f docker-compose.e2e.yml down -v
+```
+
+## Owner acceptance walkthrough (Phase 4)
+
+About 20 minutes. Start Docker and the frontend as above, seed the demo data (step 4 of
+the backend section; it resets the three demo passwords), and open
+<http://localhost:5173>. Use three browser profiles or private windows so each person has
+its own session: **A** (visitor, later participant), **B** (creator), **C** (administrator).
+
+1. **Public carousel (A, signed out).** One main survey card with neighbours on the
+   sides, arrows, dots, keyboard Left/Right. "Results demo: exactly five respondents"
+   previews live bars; "below the privacy threshold" says results are withheld. Browse:
+   search "frozen", filter Closed, page through results.
+2. **Survey detail (A).** Open "Results demo: below the privacy threshold". You see
+   dates, who can answer, results rules, the privacy note, "Sign in to answer", and a
+   withheld-results notice with "Live updates on". **Keep this window open** for step 5.
+3. **Participant (new window D).** Sign in as `demo.participant@cmu.edu.ph`. Greeting
+   "Hi, Demo!". Open "Engineering capstone readiness": **Not eligible** with the college
+   reason. Open "Results demo: below the privacy threshold" → **Answer survey**: one
+   question per screen, Next/Back, a review step, **Submit answers**. Survey 4 of 5
+   respondents: window A still shows "withheld".
+4. **Duplicate prevention (D).** Visit `/surveys/<that id>/answer` again and submit: "You
+   have already answered this survey".
+5. **Release at five (B, creator, also an eligible member).** Sign in as
+   `demo.creator@cmu.edu.ph`, leave the dashboard with "Back to surveys", open the same
+   survey and answer it. **Watch window A: results appear within seconds, without
+   reloading**, showing 5 respondents.
+6. **Withdrawal (D).** On the survey page choose **Withdraw my response**. Typing
+   `withdraw` keeps the button disabled; `WITHDRAW` enables it. Confirm. **Window A removes
+   the figures** and shows the withheld notice again. The panel now says you withdrew and
+   cannot answer again.
+7. **Revision (D).** Open "Results demo: revisions and a withdrawal", answer, then
+   **Review and revise answers**, change the rating, **Save revision**: "revised 1 time".
+   My Responses lists it.
+8. **Reconnection (A).** In window A turn the network off (DevTools → Network → Offline):
+   the indicator says you are offline and figures are hidden. Back online: it reconnects
+   and the current results return.
+9. **Creator (B).** `/creator`: metrics and recent surveys. **Create Survey** → title →
+   **Create draft** → readiness lists "no questions" → **Add question** (single choice,
+   two options) → Settings: Live results, Everyone → **Save settings** → **Publish** →
+   **Publish now**. Questions are now locked. **Results** shows the withheld notice.
+   **Close survey**. Open Analytics → "Results demo: private comments…" → **Show written
+   answers (identifiers removed)**.
+10. **Administrator (C).** Sign in as `demo.admin@cmu.edu.ph`. Dashboard metrics and
+    activity. **Moderation** → Review: flagged text highlighted; approval needs the
+    de-identification checkbox. **Surveys** → a survey → banded participation, results,
+    **Remove survey** (category + note). **Memberships** (filters, Import CSV dry run),
+    **Organizations** → UniVox Demo Society → assignments, **Accreditations**,
+    **Reports & Logs** (participation, refused attempts, removals, audit log).
+11. **Access control (D).** As the participant, open `/admin` and `/creator`: "You don't
+    have access". Sign out from the account menu: the header shows **Login** again.
+12. **Phones.** DevTools device toolbar (e.g. 390×844): carousel shows one card with
+    arrows (swipe on a touch device), the menu button opens navigation, dashboards use a
+    drawer, no sideways scrolling.
+13. **Health.** `Invoke-RestMethod http://127.0.0.1:8000/api/v1/health/ready` → ok;
+    `git status` clean.
+
+Steps 3–6 need a survey the demo participant has not answered yet. If you already ran the
+Phase 3 walkthrough on your development database (the participant withdrew from "below the
+privacy threshold" and cannot answer it again), use fresh data in the isolated stack
+instead, which leaves your development database untouched:
+
+```powershell
+cd D:\Development\UniVox
+$e2e = @("-p", "univox-e2e", "-f", "docker-compose.yml", "-f", "docker-compose.e2e.yml")
+docker compose @e2e down -v                    # only the univox-e2e project and its volume
+docker compose @e2e up -d --wait
+docker compose @e2e exec api python manage.py seed_demo_data --with-accounts --password "Choose-A-Demo-Passw0rd"
+cd frontend
+$env:UNIVOX_DEV_API_TARGET = "http://127.0.0.1:8100"; $env:UNIVOX_DEV_PORT = "5174"
+npm run dev                                     # then open http://localhost:5174
+```
+
+Afterwards: stop the dev server, run `Remove-Item Env:UNIVOX_DEV_API_TARGET, Env:UNIVOX_DEV_PORT`,
+and `docker compose @e2e down -v` from the repository root.
+
 ## Configuration
 
 Everything comes from environment variables (see `.env.example`). Settings modules:
@@ -400,7 +522,7 @@ weak, placeholder or reused keys, or with an empty or wildcard `DJANGO_ALLOWED_H
 | `UNIVOX_NUM_PROXIES` | Trusted reverse proxies in front of the API (for client IPs). |
 | `UNIVOX_MAX_REQUEST_BYTES` | Request body cap, enforced before parsing (default about 2 MiB). |
 
-## Known limitations (Phases 1 to 3)
+## Known limitations (Phases 1 to 4)
 
 - **Redis is a single local container.** Throttles and the channel layer are shared across
   processes only while it is up; during an outage throttles are per process again and push
@@ -431,3 +553,7 @@ weak, placeholder or reused keys, or with an empty or wildcard `DJANGO_ALLOWED_H
   profile in development; a cron-compatible scheduler in production (D-030, host open).
   Until it runs, stored states lag, though every read already shows the effective state.
 - Free-tier hosting limits (Render sleep, and so on) apply from Phase 7; see `CLAUDE.md`.
+- **Frontend (Phase 4).** Browser tests run locally against the isolated `univox-e2e`
+  stack, not yet in CI. "My Responses" lists only surveys you can still discover. No campus
+  photograph is used (none authorized); the backdrop is an original gradient. Visual match
+  to the reference is close but not pixel-perfect. See `docs/PHASE4_EVIDENCE.md`, section 8.

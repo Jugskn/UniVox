@@ -1,6 +1,7 @@
 # UniVox CI — self-hosted runner
 
-The workflow is `.github/workflows/ci.yml`. It runs the backend checks in Docker on a
+The workflow is `.github/workflows/ci.yml`. It runs the backend checks and (since Phase 4)
+the frontend checks in Docker on a
 **self-hosted** GitHub Actions runner (an ITSD 85 requirement) and has **no deployment
 steps**. A green run will be the required gate for production deploys (D-004); the
 provider-specific gating is designed in Phase 7.
@@ -77,3 +78,15 @@ Remove-Item Env:COMPOSE_PROJECT_NAME, Env:COMPOSE_FILE, Env:UNIVOX_IMAGE_TAG
   waits too long for a runner (currently about 24 hours). Do not merge without a green run, even when the runner is offline.
 - Pin `actions/checkout` to a full commit SHA when the repository is created, for
   supply-chain safety.
+
+## Frontend job (Phase 4)
+
+One step in a `node:24-slim` container (the runner needs only Docker): `npm ci`, `npm run
+lint`, `npm run format:check`, `npm run typecheck`, `npm test`, `npm run build`, `npm audit
+--audit-level=high --omit=dev`. Verified locally in that container on 2026-11-24. The
+Playwright browser tests need the isolated Compose stack and are run locally
+(`npm run e2e`); wiring them into CI is planned with deployment (Phase 7).
+
+```powershell
+docker run --rm -v "${PWD}rontend:/app" -v /app/node_modules -w /app node:24-slim sh -c "npm ci && npm run lint && npm run format:check && npm run typecheck && npm test && npm run build && npm audit --audit-level=high --omit=dev"
+```
