@@ -57,7 +57,7 @@ export function UserMenu({ tone = "dark" }: { tone?: "dark" | "light" }) {
         className={cn(
           "flex size-10 items-center justify-center rounded-full text-sm font-semibold ring-2 transition",
           tone === "dark"
-            ? "bg-leaf-600/90 text-white ring-white/30 hover:ring-leaf-300"
+            ? "bg-leaf-700 text-white ring-white/30 hover:ring-leaf-300"
             : "bg-forest-800 text-white ring-mist-200 hover:ring-leaf-500",
         )}
       >

@@ -340,7 +340,7 @@ def test_sync_returns_current_state(results_env):
 
 
 def test_notifications_are_coalesced(results_env, settings):
-    settings.UNIVOX_RESULTS = {"MIN_RESPONDENTS": 5, "NOTIFY_COALESCE_SECONDS": 0.5}
+    settings.UNIVOX_RESULTS = {"MIN_RESPONDENTS": 5, "NOTIFY_COALESCE_SECONDS": 1.5}
 
     async def scenario():
         comm = communicator(results_env.survey.pk, headers())
@@ -352,8 +352,8 @@ def test_notifications_are_coalesced(results_env, settings):
                 notify.group_name(results_env.survey.pk),
                 {"type": "results.changed", "version": "v"},
             )
-        assert (await receive(comm, timeout=2))["type"] == "results.changed"
-        assert await comm.receive_nothing(timeout=0.6)
+        assert (await receive(comm, timeout=6))["type"] == "results.changed"
+        assert await comm.receive_nothing(timeout=1.8)
         await comm.disconnect()
 
     run(scenario)

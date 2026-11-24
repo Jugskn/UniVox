@@ -152,7 +152,7 @@ function SurveyCardView({ survey, results }: { survey: PublicSurvey; results: Re
           )}
           <Link
             to={`/surveys/${survey.id}`}
-            className="inline-flex min-h-10 items-center rounded-full bg-leaf-600 px-4 text-sm font-semibold text-white hover:bg-leaf-500"
+            className="inline-flex min-h-10 items-center rounded-full bg-leaf-700 px-4 text-sm font-semibold text-white hover:bg-leaf-800"
           >
             {cardAction(survey)}
             <span className="sr-only">: {survey.title}</span>

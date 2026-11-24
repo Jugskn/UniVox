@@ -44,7 +44,7 @@ export function DashboardShell({ nav, title }: { nav: NavItem[]; title: string }
             className={({ isActive }) =>
               cn(
                 "flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors",
-                isActive ? "bg-leaf-600/90 text-white" : "text-white/80 hover:bg-white/10 hover:text-white",
+                isActive ? "bg-leaf-700 text-white" : "text-white/80 hover:bg-white/10 hover:text-white",
               )
             }
           >

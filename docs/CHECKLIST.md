@@ -636,3 +636,11 @@ suite, Ruff, migration check, OpenAPI and E2E (46/46) pass; owner acceptance pen
 - [x] `docs/DECISIONS.md` (D-040, N-5), `docs/API.md`, README (setup, config), this checklist.
 - [ ] Owner acceptance. Phase 5 stays "implemented, awaiting owner acceptance"; the live smoke
       test is an open item.
+
+## Phase 6 - Integration, testing and hardening `[~]` (2026-11-24, owner approval pending)
+- [x] D-041 recorded; isolated `univox-e2e-p6` stack; e2e Compose overlay no longer inherits the Gemini key.
+- [x] Backend regression, coverage 96 %, ruff, migrations, OpenAPI, pip-audit; frontend lint, types, 114 unit tests, build, npm audit.
+- [x] New Playwright specs: GENES (stubbed provider, 6) and axe accessibility scan (22 screens); contrast defect fixed.
+- [ ] Live GENES generation: **unverified** (release qualification; procedure in `docs/PHASE6_EVIDENCE.md` section 10).
+- [ ] Owner manual acceptance (`docs/PHASE6_EVIDENCE.md` section 11). Evidence: `docs/PHASE6_EVIDENCE.md`.
+

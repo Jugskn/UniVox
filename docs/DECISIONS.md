@@ -573,6 +573,20 @@ D-036 to D-039) while building the frontend. No business policy was changed.
 - Future, optional: question-quality analysis and single-question regeneration.
 - Phase 4 is approved for progression; manual acceptance and refinements move to Phase 6.
 
+## D-041 Phase 6 authorization and acceptance status - Approved (2026-11-24)
+- Phases 0-3 accepted for progression. Phase 4 implemented and approved for progression;
+  final manual acceptance and remaining refinements are deferred to Phase 6.
+- Phase 5 GENES approved for progression **with a qualification**: implementation and mocked
+  tests pass, but **successful live survey generation is unverified**. Latest owner browser
+  test (model `gemini-3.5-flash-lite`, 60 s deadline): upstream HTTP 503 UNAVAILABLE, mapped to
+  HTTP 502 after 13.85 s. Live GENES must not be claimed as passed. The Question-Quality
+  Assistant stays an optional future enhancement, outside Phase 6.
+- Phase 6 (integration, testing, debugging, hardening) is authorized to run continuously,
+  including necessary fixes and verified local commits. No push, deployment, paid service,
+  live Gemini request, database/volume deletion or Phase 7 work.
+- Phase 6 test environment: Compose project `univox-e2e-p6` (API 8300, DB 55436, frontend
+  5176, media/mail under `docker-data/p6-*`), with `GEMINI_API_KEY` forced empty.
+
 ## Pending decisions (not covered by the restored Phase 0 list)
 
 | ID | Decision | Needed before |

@@ -10,7 +10,7 @@ type Size = "sm" | "md" | "lg";
 const base =
   "inline-flex items-center justify-center gap-2 rounded-full font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55 select-none whitespace-nowrap";
 const variants: Record<Variant, string> = {
-  primary: "bg-leaf-600 text-white hover:bg-leaf-700 active:bg-leaf-700",
+  primary: "bg-leaf-700 text-white hover:bg-leaf-800 active:bg-leaf-800",
   secondary: "border border-mist-200 bg-white text-ink-900 hover:bg-mist-100",
   ghost: "text-ink-700 hover:bg-mist-100",
   danger: "bg-red-700 text-white hover:bg-red-800",

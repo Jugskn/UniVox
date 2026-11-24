@@ -13,7 +13,8 @@ An ITSD 85 project for a single university. The work goes backend first, then fr
 | 3 | Participation, anonymous responses, privacy-preserving results, text moderation, real-time updates, scheduled maintenance | Accepted for progression, with one qualification (`docs/CHECKLIST.md`) |
 | **4** | **Web frontend (React) and backend integration: carousel, questionnaire, live results, creator and admin dashboards** | **Implemented and verified; owner acceptance pending** (`docs/CHECKLIST.md`, `docs/PHASE4_EVIDENCE.md`) |
 | **5** | **GENES: AI survey generator (Gemini free tier) in the creator flow** | **Implemented, verified with mocked Gemini; live smoke test pending; owner acceptance pending** (`docs/CHECKLIST.md`, D-040) |
-| 6–7 | Integration, acceptance testing, refinements, deployment | Not started |
+| **6** | **Integration, testing and hardening** | **Implemented; owner acceptance pending; live GENES unverified** (`docs/PHASE6_EVIDENCE.md`, D-041) |
+| 7 | Deployment (HTTPS, CI/CD), final documentation | Not started |
 
 Stack: Python 3.13, Django 5.2 LTS, Django REST Framework, Django Channels (Daphne),
 PostgreSQL 17, Redis 8, Docker Compose.
