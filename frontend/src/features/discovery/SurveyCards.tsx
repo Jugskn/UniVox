@@ -1,0 +1,207 @@
+import { BadgeCheck, CalendarDays, ListChecks, Users } from "lucide-react";
+import { Link } from "react-router";
+
+import { surveysApi } from "@/api/endpoints";
+import type { PublicSurvey, QuestionResult } from "@/api/types";
+import { useAuth } from "@/auth/AuthProvider";
+import { GlassStatusPill } from "@/components/ui/Badge";
+import { useLiveResults } from "@/features/results/useLiveResults";
+import { cardAction } from "@/features/surveys/eligibility";
+import { PARTICIPATION_LABEL, cn, formatNumber, formatPercent, formatRange, initials } from "@/lib/format";
+import { SurveyCover } from "./SurveyCover";
+
+function OrgFooter({ survey, respondents }: { survey: PublicSurvey; respondents: number | null }) {
+  const org = survey.organization_detail;
+  return (
+    <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-3">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span
+          aria-hidden
+          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xs font-bold text-forest-900 ring-2 ring-amber-300/70"
+        >
+          {initials(org.acronym || org.name)}
+        </span>
+        <div className="min-w-0">
+          <p className="flex items-center gap-1 text-sm leading-tight font-semibold">
+            <span className="line-clamp-2">{org.name}</span>
+            <BadgeCheck aria-hidden className="size-4 shrink-0 text-leaf-400" />
+          </p>
+          <p className="text-xs text-white/65">Accredited Organization</p>
+        </div>
+      </div>
+      <p className="flex shrink-0 items-center gap-1.5 text-xs text-white/80">
+        {respondents != null ? (
+          <>
+            <Users aria-hidden className="size-4" /> {formatNumber(respondents)} responses
+          </>
+        ) : (
+          <>
+            <ListChecks aria-hidden className="size-4" /> {survey.question_count} question
+            {survey.question_count === 1 ? "" : "s"}
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
+
+function firstChoiceQuestion(questions: QuestionResult[]): QuestionResult | undefined {
+  return questions.find(
+    (q) =>
+      !q.suppressed &&
+      (q.question_type === "SINGLE_CHOICE" || q.question_type === "MULTIPLE_CHOICE") &&
+      q.options?.length,
+  );
+}
+
+/** The main carousel card. It previews released results live, like the reference. */
+export function ActiveSurveyCard({ survey }: { survey: PublicSurvey }) {
+  const { viewerKey } = useAuth();
+  const live = useLiveResults(survey.id, (id, o) => surveysApi.results(id, o), {
+    viewerKey,
+    enabled: survey.status !== "SCHEDULED",
+  });
+  const doc = live.doc && !live.doc.suppressed ? live.doc : null;
+  const preview = doc ? firstChoiceQuestion(doc.questions) : undefined;
+  const range = formatRange(survey.starts_at, survey.ends_at);
+  const participation = survey.viewer_participation;
+
+  return (
+    <article className="glass-strong overflow-hidden rounded-[1.4rem]" aria-labelledby={`card-${survey.id}`}>
+      <SurveyCover key={survey.id} cover={survey.cover} className="h-52 sm:h-56">
+        <div className="absolute inset-x-3 top-3 flex flex-wrap items-center justify-between gap-2">
+          <GlassStatusPill status={survey.status} />
+          {range && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-forest-950/75 px-3 py-1 text-xs font-medium text-white ring-1 ring-white/15 backdrop-blur">
+              <CalendarDays aria-hidden className="size-3.5" /> {range}
+            </span>
+          )}
+        </div>
+        <h2
+          id={`card-${survey.id}`}
+          className="absolute inset-x-4 bottom-3 font-display text-xl leading-snug font-semibold text-white drop-shadow sm:text-2xl"
+        >
+          <Link to={`/surveys/${survey.id}`} className="rounded after:absolute after:inset-0 hover:underline">
+            {survey.title}
+          </Link>
+        </h2>
+      </SurveyCover>
+      <div className="space-y-4 p-4">
+        {preview ? (
+          <div>
+            <p className="sr-only">Current results for: {preview.prompt}</p>
+            <ul className="space-y-2.5">
+              {[...(preview.options ?? [])]
+                .sort((a, b) => b.count - a.count)
+                .slice(0, 3)
+                .map((o) => (
+                  <li key={o.id} className="flex items-center gap-3">
+                    <span aria-hidden className="size-3 shrink-0 rounded-full bg-leaf-400" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex justify-between gap-3 text-sm font-medium">
+                        <span className="truncate">{o.label}</span>
+                        <span className="tabular-nums">{formatPercent(o.percent)}</span>
+                      </div>
+                      <div aria-hidden className="mt-1 h-1.5 rounded-full bg-white/15">
+                        <div className="h-full rounded-full bg-leaf-500" style={{ width: `${o.percent}%` }} />
+                      </div>
+                    </div>
+                  </li>
+                ))}
+            </ul>
+          </div>
+        ) : (
+          <div className="space-y-2 text-sm text-white/85">
+            {survey.description && <p className="line-clamp-3">{survey.description}</p>}
+            <p className="text-xs text-white/65">{survey.eligibility.label}</p>
+            {live.doc?.suppressed && (
+              <p className="text-xs text-white/65">
+                Results are withheld until at least {live.doc.respondents.minimum} people respond.
+              </p>
+            )}
+          </div>
+        )}
+        <OrgFooter survey={survey} respondents={doc?.respondents.count ?? null} />
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+          {participation && participation !== "NOT_PARTICIPATED" ? (
+            <span className="text-xs font-medium text-leaf-300">{PARTICIPATION_LABEL[participation]}</span>
+          ) : (
+            <span />
+          )}
+          <Link
+            to={`/surveys/${survey.id}`}
+            className="inline-flex min-h-10 items-center rounded-full bg-leaf-600 px-4 text-sm font-semibold text-white hover:bg-leaf-500"
+          >
+            {cardAction(survey)}
+            <span className="sr-only">: {survey.title}</span>
+          </Link>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+/** Neighbouring preview on desktop: cover, organization pill, title. No figures. */
+export function SideSurveyCard({ survey }: { survey: PublicSurvey }) {
+  return (
+    <div className="glass overflow-hidden rounded-2xl opacity-85">
+      <SurveyCover cover={survey.cover} className="h-36">
+        <span className="absolute top-3 left-3 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-forest-800">
+          {survey.organization_detail.acronym || survey.organization_detail.name}
+        </span>
+      </SurveyCover>
+      <div className="space-y-3 p-4">
+        <p className="line-clamp-3 text-base leading-snug text-white">{survey.title}</p>
+        <p className="flex items-center gap-1.5 text-xs text-white/70">
+          <ListChecks aria-hidden className="size-4" /> {survey.question_count} question
+          {survey.question_count === 1 ? "" : "s"}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** A compact card for grids (Browse, My Responses). */
+export function SurveyTile({ survey }: { survey: PublicSurvey }) {
+  const range = formatRange(survey.starts_at, survey.ends_at);
+  const p = survey.viewer_participation;
+  return (
+    <article
+      className="glass group relative flex flex-col overflow-hidden rounded-2xl"
+      aria-labelledby={`tile-${survey.id}`}
+    >
+      <SurveyCover cover={survey.cover} className="h-36">
+        <div className="absolute top-3 left-3">
+          <GlassStatusPill status={survey.status} />
+        </div>
+      </SurveyCover>
+      <div className="flex flex-1 flex-col gap-2 p-4">
+        <h3 id={`tile-${survey.id}`} className="font-display text-base leading-snug font-semibold">
+          <Link to={`/surveys/${survey.id}`} className="after:absolute after:inset-0 group-hover:underline">
+            {survey.title}
+          </Link>
+        </h3>
+        <p className="text-xs text-white/70">
+          {survey.organization_detail.name}
+          {range && ` · ${range}`}
+        </p>
+        <p className="line-clamp-2 text-sm text-white/80">{survey.description}</p>
+        <div className="mt-auto flex flex-wrap items-center gap-2 pt-2 text-xs">
+          <span className="rounded-full bg-white/10 px-2.5 py-1 text-white/85">
+            {survey.eligibility.label}
+          </span>
+          {p && p !== "NOT_PARTICIPATED" && (
+            <span
+              className={cn(
+                "rounded-full px-2.5 py-1 font-medium",
+                p === "SUBMITTED" ? "bg-leaf-500/25 text-leaf-300" : "bg-white/10 text-white/85",
+              )}
+            >
+              {PARTICIPATION_LABEL[p]}
+            </span>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
