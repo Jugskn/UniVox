@@ -25,7 +25,8 @@ GENES = {
     "MAX_PROMPT_CHARS": 1500,
     "MAX_QUESTIONS": 25,
     "MAX_OUTPUT_TOKENS": 6000,
-    "TIMEOUT_SECONDS": 5,
+    "TIMEOUT_SECONDS": 60,
+    "THINKING_LEVEL": "",
     "MAX_RETRIES": 1,
 }
 
@@ -161,7 +162,7 @@ def test_generates_valid_unsaved_draft_covering_all_question_types(survey_env, p
 def test_request_to_provider_is_minimal_and_key_is_in_header_only(survey_env, provider):
     survey_env.client("creator").post(URL, body(survey_env, audience="Faculty"), format="json")
     request, timeout = provider.requests[0]
-    assert timeout == 5
+    assert 1 <= timeout <= 60
     assert SECRET not in request.full_url
     assert request.get_header("X-goog-api-key") == SECRET
     assert request.full_url.endswith("/gemini-3.5-flash-lite:generateContent")
@@ -515,3 +516,22 @@ def test_provider_status_enum_is_logged_without_body_text(survey_env, provider, 
     survey_env.client("creator").post(URL, body(survey_env), format="json")
     assert "404 NOT_FOUND" in caplog.text
     assert "zebra" not in caplog.text
+
+
+def test_payload_has_no_sampling_params_and_thinking_is_opt_in(settings):
+    req = genes.GenerationRequest("A survey about the library", 3, "en", "")
+    config = genes.build_payload(req)["generationConfig"]
+    assert "temperature" not in config and "thinkingConfig" not in config
+    settings.UNIVOX_GENES = {**settings.UNIVOX_GENES, "THINKING_LEVEL": "minimal"}
+    config = genes.build_payload(req)["generationConfig"]
+    assert config["thinkingConfig"] == {"thinkingLevel": "minimal"}
+
+
+def test_retry_is_skipped_when_the_time_budget_is_spent(survey_env, provider, monkeypatch):
+    monkeypatch.setattr(
+        "apps.surveys.genes.time.monotonic", lambda: 58.0 if provider.requests else 0.0
+    )
+    provider.queue = [http_error(503)]
+    response = survey_env.client("creator").post(URL, body(survey_env), format="json")
+    assert response.status_code == 502
+    assert len(provider.requests) == 1

@@ -199,7 +199,7 @@ export function GenesPanel({
       {generate.isPending && (
         <p role="status" className="flex items-center gap-2 text-sm text-ink-700">
           <Loader2 className="size-4 animate-spin" aria-hidden /> GENES is drafting your survey. This can take
-          up to half a minute.
+          up to a minute.
         </p>
       )}
 

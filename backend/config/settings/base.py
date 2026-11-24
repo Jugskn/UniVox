@@ -342,7 +342,9 @@ UNIVOX_GENES = {
     "MAX_PROMPT_CHARS": env_int("UNIVOX_GENES_MAX_PROMPT_CHARS", 1500),
     "MAX_QUESTIONS": env_int("UNIVOX_GENES_MAX_QUESTIONS", 25),
     "MAX_OUTPUT_TOKENS": env_int("UNIVOX_GENES_MAX_OUTPUT_TOKENS", 6000),
-    "TIMEOUT_SECONDS": env_int("UNIVOX_GENES_TIMEOUT_SECONDS", 30),
+    "TIMEOUT_SECONDS": env_int("UNIVOX_GENES_TIMEOUT_SECONDS", 60),
+    # "" = model default (minimal on gemini-3.5-flash-lite). Else minimal/low/medium/high.
+    "THINKING_LEVEL": env("UNIVOX_GENES_THINKING_LEVEL", ""),
     "MAX_RETRIES": env_int("UNIVOX_GENES_MAX_RETRIES", 1),
 }
 UNIVOX_COVER = {

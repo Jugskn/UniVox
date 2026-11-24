@@ -620,6 +620,18 @@ suite, Ruff, migration check, OpenAPI and E2E (46/46) pass; owner acceptance pen
       Operational note: Google retires models, so keep `GEMINI_MODEL` configurable and re-check
       `models.list` when GENES reports `genes_model_unavailable`.
 
+- [x] **Timeout fix (2026-11-24, no live calls made).** The owner's browser test returned 504
+      after 31.6 s: that is the backend provider timeout (`UNIVOX_GENES_TIMEOUT_SECONDS`, was
+      30); the frontend sets no request timeout and Compose/Daphne add none. Changes: default
+      60 s as ONE total deadline across attempts (the retry is skipped when under 5 s remain);
+      `temperature` removed (deprecated on Gemini 3.x); shorter system prompt; optional
+      `UNIVOX_GENES_THINKING_LEVEL` (`generationConfig.thinkingConfig.thinkingLevel`),
+      unset by default because `gemini-3.5-flash-lite` already defaults to `minimal` per
+      Google's docs and the REST casing is not documented clearly enough to send untested.
+      Validation, throttle, privacy and error handling are unchanged. Tests: `test_genes.py` 63
+      and permission matrix pass (480 together); ruff, frontend lint/typecheck/creator tests pass.
+      If 60 s is still exceeded the model is slow or overloaded; a manual retest is needed.
+
 ## M5.4 - Documentation `[~]`
 - [x] `docs/DECISIONS.md` (D-040, N-5), `docs/API.md`, README (setup, config), this checklist.
 - [ ] Owner acceptance. Phase 5 stays "implemented, awaiting owner acceptance"; the live smoke
