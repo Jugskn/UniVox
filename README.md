@@ -573,3 +573,12 @@ weak, placeholder or reused keys, or with an empty or wildcard `DJANGO_ALLOWED_H
   stack, not yet in CI. "My Responses" lists only surveys you can still discover. No campus
   photograph is used (none authorized); the backdrop is an original gradient. Visual match
   to the reference is close but not pixel-perfect. See `docs/PHASE4_EVIDENCE.md`, section 8.
+
+## Deployment (Phase 7)
+
+The production plan (Cloudflare Pages + Render + Neon + Render Key Value, gated GitHub Actions
+deploys, scheduled maintenance, backups, rollback) and the owner's step-by-step instructions are in
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md); verification evidence is in
+[`docs/PHASE7_EVIDENCE.md`](docs/PHASE7_EVIDENCE.md). **The application is not deployed yet.** Templates:
+`render.yaml`, `deploy/render.env.example`, `deploy/pages.env.example`. Production-only settings:
+`UNIVOX_COVER_STORAGE_BACKEND`, `UNIVOX_MAINTENANCE_TOKEN`, `EMAIL_HOST*`, `UNIVOX_DB_PRIVATE_NETWORK`.

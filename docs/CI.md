@@ -90,3 +90,13 @@ Playwright browser tests need the isolated Compose stack and are run locally
 ```powershell
 docker run --rm -v "${PWD}rontend:/app" -v /app/node_modules -w /app node:24-slim sh -c "npm ci && npm run lint && npm run format:check && npm run typecheck && npm test && npm run build && npm audit --audit-level=high --omit=dev"
 ```
+
+## Deployment gate (Phase 7)
+
+`.github/workflows/deploy.yml` is triggered by `workflow_run` of this CI workflow and only
+continues when CI concluded `success` for a push to `main`; it deploys that exact commit
+(`head_sha`) and uses the `production` environment (owner approval). Render auto-deploy is off and
+Cloudflare Pages has no Git integration, so a push that skipped or failed CI cannot reach production.
+`.github/workflows/maintenance.yml` is a separate GitHub-hosted schedule (the self-hosted runner may be
+offline). Both stay inert until the repository, secrets and variables exist (`docs/DEPLOYMENT.md` 4.1 and 4.5).
+The deploy check step now fails on missing Redis, local cover storage or a non-TLS database URL.
