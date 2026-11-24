@@ -8,7 +8,7 @@ from drf_spectacular.utils import (
     extend_schema,
     extend_schema_view,
 )
-from rest_framework import mixins, status, viewsets
+from rest_framework import generics, mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
 from rest_framework.parsers import JSONParser, MultiPartParser
@@ -17,6 +17,7 @@ from rest_framework.response import Response
 
 from apps.common.permissions import IsAdministrator
 from apps.memberships.eligibility import get_verified_attributes
+from apps.memberships.models import College
 
 from . import covers, services
 from .access import IsActiveCreator, can_view_cover, creator_organization_ids, discoverable_surveys
@@ -49,6 +50,33 @@ def _with_relations(qs):
         "college_rules__college",
         Prefetch("questions", queryset=Question.objects.prefetch_related("options")),
     )
+
+
+# --- Creator reference data (Phase 4, M4.13) ---------------------------------------------
+
+
+class CreatorCollegeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = College
+        fields = ["code", "name"]
+
+
+@extend_schema(tags=CREATOR_TAGS, summary="Active colleges for survey eligibility rules")
+class CreatorCollegeListView(generics.ListAPIView):
+    """Code and name of every active college, for the survey builder's eligibility picker.
+
+    Creators set ``eligible_colleges`` by code, but the college list was only exposed under
+    ``/admin/``. Read-only reference data: no membership records and no counts. Active
+    creators only (administrators use ``/admin/colleges/``). Not paginated.
+    """
+
+    permission_classes = [IsActiveCreator]
+    serializer_class = CreatorCollegeSerializer
+    pagination_class = None
+    filter_backends = []
+
+    def get_queryset(self):
+        return College.objects.filter(is_active=True).order_by("code")
 
 
 # --- Public discovery -------------------------------------------------------------------

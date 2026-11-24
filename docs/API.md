@@ -1,4 +1,4 @@
-# UniVox API — Phases 1 to 3
+# UniVox API — Phases 1 to 4
 
 Base path: `/api/v1/`. JSON, plus multipart for uploads and image bytes for cover images.
 The machine-readable contract is the OpenAPI schema at `GET /api/v1/schema/` (Swagger UI
@@ -185,6 +185,7 @@ are not creators) get 403. Administrators oversee surveys through `/admin/survey
 | POST | `/creator/surveys/{id}/close/` | `ACTIVE` → `CLOSED` now. Closing a closed survey is a no-op (200). Drafts and scheduled surveys → 409. |
 | PUT | `/creator/surveys/{id}/cover/` | multipart `image` (+ optional `alt_text`). Replaces any existing cover. Any state except removed. |
 | DELETE | `/creator/surveys/{id}/cover/` | Removes the cover (idempotent). |
+| GET | `/creator/colleges/` | Phase 4. Code and name of every **active** college, for the eligibility picker; not paginated, read-only. Active creators only (administrators use `/admin/colleges/`). |
 | GET, POST | `/creator/surveys/{id}/questions/` | The questions in display order (not paginated; at most 50). POST appends one; see *Questions and options*. |
 | GET, PATCH, DELETE | `/creator/surveys/{id}/questions/{question_id}/` | PATCH and DELETE work on drafts only (409 `survey_locked` otherwise). Deleting renumbers the rest. |
 | POST | `/creator/surveys/{id}/questions/reorder/` | `{question_ids: [...]}`: every question of the survey exactly once, in the new order. |

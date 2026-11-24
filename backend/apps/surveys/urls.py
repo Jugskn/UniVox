@@ -1,7 +1,12 @@
 from django.urls import path
 from rest_framework.routers import SimpleRouter
 
-from .views import CreatorQuestionViewSet, CreatorSurveyViewSet, SurveyViewSet
+from .views import (
+    CreatorCollegeListView,
+    CreatorQuestionViewSet,
+    CreatorSurveyViewSet,
+    SurveyViewSet,
+)
 
 router = SimpleRouter()
 router.register("surveys", SurveyViewSet, basename="survey")
@@ -15,6 +20,7 @@ reorder = CreatorQuestionViewSet.as_view({"post": "reorder"})
 
 urlpatterns = [
     *router.urls,
+    path("creator/colleges/", CreatorCollegeListView.as_view(), name="creator-college-list"),
     path(
         "creator/surveys/<uuid:survey_pk>/questions/",
         questions,

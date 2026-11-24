@@ -291,6 +291,8 @@ ENDPOINTS = [
     ep("survey-eligibility", "get", "/api/v1/surveys/{live}/eligibility/", PUBLIC),
     ep("survey-cover", "get", "/api/v1/surveys/{live}/cover/", PUBLIC),
     # --- Phase 2: creator workspace ---
+    # Phase 4: college reference list for the survey builder
+    ep("creator-college-list", "get", "/api/v1/creator/colleges/", CREATOR),
     ep("creator-survey-list", "get", "/api/v1/creator/surveys/", CREATOR),
     ep(
         "creator-survey-list",
