@@ -23,6 +23,18 @@ def demo_survey_id(slug: str) -> uuid.UUID:
     return uuid.uuid5(_NAMESPACE, slug)
 
 
+# (left, width, height) of the demo cover's building silhouettes.
+_SKYLINE = (
+    (60, 150, 250),
+    (230, 110, 330),
+    (360, 200, 210),
+    (580, 130, 380),
+    (730, 180, 270),
+    (930, 120, 340),
+    (1070, 150, 230),
+)
+
+
 def _gradient_png() -> bytes:
     """A dark-green gradient generated on the fly (no external image)."""
     width, height = 1280, 720
@@ -36,8 +48,7 @@ def _gradient_png() -> bytes:
     ld = ImageDraw.Draw(layer)
     for cx, cy, r, alpha in ((260, 190, 170, 46), (980, 150, 120, 38), (640, 330, 260, 24)):
         ld.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(190, 255, 190, alpha))
-    for i, (x0, w, h) in enumerate(((60, 150, 250), (230, 110, 330), (360, 200, 210), (580, 130, 380),
-                                    (730, 180, 270), (930, 120, 340), (1070, 150, 230))):
+    for i, (x0, w, h) in enumerate(_SKYLINE):
         ld.rectangle((x0, height - h, x0 + w, height), fill=(6, 30, 18, 200 - i * 8))
         for wy in range(height - h + 24, height - 20, 46):
             for wx in range(x0 + 16, x0 + w - 16, 34):

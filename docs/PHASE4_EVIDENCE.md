@@ -200,8 +200,15 @@ Mobile homepage was inspected at 390 × 844 by the owner.
 ### 9.5 Results
 
 Frontend unit/component: **94 passed** (was 79). Playwright desktop **17 passed**, mobile
-**2 passed** (isolated project). Type check, ESLint, Prettier: clean. Backend and audit
-results: see §9.6. Screenshots: `docs/screenshots/phase4-refine/` (desktop and 390 px home,
+**2 passed** (isolated project). Type check, ESLint, Prettier: clean. Backend (`config.settings.test`, run inside the isolated r4 container): **994 passed, 1 failed**,
+96 % coverage; the one failure, `test_notifications_are_coalesced`, is an artifact of the e2e
+compose override `UNIVOX_RESULTS_NOTIFY_COALESCE_SECONDS=0` and passes with the default (2 s)
+(`test_realtime.py` + `test_survey_admin.py`: 48 passed). A first run with the default
+(non-test) settings also failed `test_subscription_fails_cleanly_when_the_layer_is_down`
+because that container uses Redis: use the documented `config.settings.test`. Ruff check and
+format clean (after wrapping the new demo skyline constant), no migration changes. A full
+re-run on a standard (non-e2e) stack was not repeated after the Ruff-only change.
+`npm audit`: 0 vulnerabilities. Screenshots: `docs/screenshots/phase4-refine/` (desktop and 390 px home,
 Browse, creator dashboard and list).
 
 ### 9.6 Environment safety
