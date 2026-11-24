@@ -207,6 +207,98 @@ privacy-safe statistics. Live notifications: open
 `ws://127.0.0.1:8000/ws/v1/surveys/{id}/results/` from an allowed origin (by default
 `http://localhost:5173`); see `docs/API.md`, *Push updates*.
 
+### Owner acceptance walkthrough (Phase 3)
+
+Seed the demo data first (step 4 above), then paste this block into Windows PowerShell 5.1
+(or PowerShell 7). It signs in as the demo participant and the demo creator (both eligible
+members), and uses the "Results demo: below the privacy threshold" survey, which starts with
+three fictional respondents. Expected output: withheld results at three and four
+respondents, a refused duplicate, release at five with a pushed `results.changed`
+(`suppressed: false`), a refused lower-case `withdraw`, the withdrawal taking the survey back
+to four with a pushed `suppressed: true`, a refused second answer, and a revision count of 1.
+Each step changes the demo data, so run it once per fresh seed. The demo participant's
+answers stay in the survey until withdrawn.
+
+```powershell
+$base = "http://127.0.0.1:8000/api/v1"
+$ws_base = "ws://127.0.0.1:8000/ws/v1"
+$pw = "Choose-A-Demo-Passw0rd"   # the password you gave seed_demo_data
+
+function New-UniVoxSession($email) {
+  $s = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+  $csrf = (Invoke-RestMethod "$base/auth/csrf" -WebSession $s).csrf_token
+  $body = @{ email = $email; password = $pw } | ConvertTo-Json
+  Invoke-RestMethod "$base/auth/login" -Method Post -Body $body -ContentType "application/json" -Headers @{ "X-CSRFToken" = $csrf } -WebSession $s | Out-Null
+  $s
+}
+function Invoke-UniVox($s, $method, $path, $body = $null) {
+  $csrf = (Invoke-RestMethod "$base/auth/csrf" -WebSession $s).csrf_token
+  $params = @{ Uri = "$base$path"; Method = $method; WebSession = $s; Headers = @{ "X-CSRFToken" = $csrf }; ContentType = "application/json" }
+  if ($body -ne $null) { $params.Body = ($body | ConvertTo-Json -Depth 6) }
+  try { Invoke-RestMethod @params } catch { "HTTP $([int]$_.Exception.Response.StatusCode): $($_.ErrorDetails.Message)" }
+}
+function New-Answers($surveyId) {
+  $q = (Invoke-RestMethod "$base/surveys/$surveyId/").questions
+  @{ answers = @(
+    @{ question = $q[0].id; selected_options = @($q[0].options[0].id) },
+    @{ question = $q[1].id; selected_options = @($q[1].options[0].id) },
+    @{ question = $q[2].id; rating = 4 },
+    @{ question = $q[3].id; text = "Hopeful" }
+  ) }
+}
+function Receive-WsMessage($ws, [int]$seconds = 6) {
+  $buffer = New-Object byte[] 4096
+  $segment = New-Object System.ArraySegment[byte] -ArgumentList (, $buffer)
+  $cts = New-Object System.Threading.CancellationTokenSource ([TimeSpan]::FromSeconds($seconds))
+  try {
+    $result = $ws.ReceiveAsync($segment, $cts.Token).GetAwaiter().GetResult()
+    [System.Text.Encoding]::UTF8.GetString($buffer, 0, $result.Count)
+  } catch { "(no message within $seconds s)" }
+}
+function Show-Results($surveyId) {
+  $r = Invoke-RestMethod "$base/surveys/$surveyId/results/"
+  "suppressed=$($r.suppressed) respondents=$($r.respondents.count)"
+}
+
+# A. Sign in: a student participant and the demo creator (also an eligible member)
+$p = New-UniVoxSession "demo.participant@cmu.edu.ph"
+$c = New-UniVoxSession "demo.creator@cmu.edu.ph"
+$below = (Invoke-RestMethod "$base/surveys/?search=below%20the%20privacy").results[0].id
+"A. start: $(Show-Results $below)"                      # 3 fictional respondents: withheld
+
+# B. Subscribe anonymously to live notifications (allowed browser origin)
+$ws = New-Object System.Net.WebSockets.ClientWebSocket
+$ws.Options.SetRequestHeader("Origin", "http://localhost:5173")
+$ws.ConnectAsync([Uri]"$ws_base/surveys/$below/results/", [Threading.CancellationToken]::None).GetAwaiter().GetResult() | Out-Null
+"B. $(Receive-WsMessage $ws)"                            # subscribed, suppressed=true, no counts
+
+# C. Submit (4th respondent): still withheld; a second submit is refused
+$answers = New-Answers $below
+"C. submit: $((Invoke-UniVox $p Post "/surveys/$below/response/" $answers).status)"
+"C. duplicate: $(Invoke-UniVox $p Post "/surveys/$below/response/" $answers)"
+"C. $(Show-Results $below)"
+
+# D. The creator answers too (5th respondent): results are released and pushed
+"D. submit: $((Invoke-UniVox $c Post "/surveys/$below/response/" $answers).status)"
+"D. push: $(Receive-WsMessage $ws)"                      # results.changed, suppressed=false
+"D. $(Show-Results $below)"
+
+# E. Withdraw: the wrong word is refused; WITHDRAW takes the survey back to four
+"E. wrong word: $(Invoke-UniVox $p Post "/surveys/$below/response/withdraw/" @{ confirm = "withdraw" })"
+"E. withdraw: $((Invoke-UniVox $p Post "/surveys/$below/response/withdraw/" @{ confirm = "WITHDRAW" }).status)"
+"E. push: $(Receive-WsMessage $ws)"                      # results.changed, suppressed=true
+"E. $(Show-Results $below)"
+"E. answer again: $(Invoke-UniVox $p Post "/surveys/$below/response/" $answers)"
+
+# F. Revision on a survey that allows it
+$above = (Invoke-RestMethod "$base/surveys/?search=revisions%20and").results[0].id
+$first = New-Answers $above
+Invoke-UniVox $p Post "/surveys/$above/response/" $first | Out-Null
+$first.answers[2].rating = 1
+"F. revision_count: $((Invoke-UniVox $p Put "/surveys/$above/response/" $first).revision_count)"
+$ws.Dispose()
+```
+
 ### Redis
 
 Redis 8 runs in Compose (`redis` service, no host port, no persistence). It carries the
@@ -301,6 +393,7 @@ weak, placeholder or reused keys, or with an empty or wildcard `DJANGO_ALLOWED_H
 | `UNIVOX_THROTTLE_RESPONSES_USER`, `UNIVOX_THROTTLE_RESPONSES_IP` | Submission throttles (60/hour per account, 300/hour per IP). |
 | `UNIVOX_REDIS_SOCKET_TIMEOUT_SECONDS`, `UNIVOX_REDIS_RETRY_SECONDS` | Redis connect timeout (1 s) and circuit-breaker pause after a failure (30 s). |
 | `UNIVOX_MAINTENANCE_RETENTION_INTERVAL_SECONDS` | How often `run_maintenance` runs retention (1 day). |
+| `UNIVOX_RESULTS_ENTITLEMENT_RETENTION_DAYS` | D-036 results entitlements for `AFTER_PARTICIPATION` surveys after participation records are deleted. **0 = disabled (default)** until the owner approves a retention period; any value is capped at the 4-year archive end. |
 | `DATABASE_URL` | PostgreSQL URL (Compose builds it from `POSTGRES_*`). |
 | `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `CSRF_TRUSTED_ORIGINS` | Explicit comma-separated allow-lists. |
 | `UNIVOX_RETENTION_*`, `UNIVOX_OTP_*`, `UNIVOX_THROTTLE_*`, `UNIVOX_CSV_IMPORT_*` | Policy knobs. Defaults follow D-013 and `docs/API.md`. |
@@ -323,6 +416,9 @@ weak, placeholder or reused keys, or with an empty or wildcard `DJANGO_ALLOWED_H
 - **Text screening is deterministic and incomplete.** It flags common identifiers in
   English, Filipino and Cebuano; a moderator still decides, and approval never claims
   anonymity.
+  Private text shown to creators has identifiers redacted, but is not anonymous (D-038).
+- **`AFTER_PARTICIPATION` access ends 30 days after closure** while D-036 entitlements are
+  disabled (pending approval of their retention period).
 - Real OTP email delivery is not implemented: development uses file-based mock email.
   The production provider is pending (D-020).
 - The CI workflow exists but has never run on GitHub: there is no repository or runner yet.

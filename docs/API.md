@@ -284,7 +284,7 @@ defaults").
 | POST | `/surveys/{id}/response/` | Member | Submit the whole questionnaire → **201**. Optional `Idempotency-Key` header (8–128 of `[A-Za-z0-9_-]`): a retry with the same key after success → **200** with the same result. |
 | GET | `/surveys/{id}/response/` | Verified | Your current answers, in the request shape. 404 `no_submission` when none is linked. |
 | PUT | `/surveys/{id}/response/` | Member | Replace the whole response (revision). Needs `allow_response_revision`, an open survey and current eligibility. |
-| POST | `/surveys/{id}/response/withdraw/` | Verified | `{"confirm": "WITHDRAW"}`. Final and idempotent; returns `{survey, status}` (`WITHDRAWN` while open, `RECORDED` after closure). |
+| POST | `/surveys/{id}/response/withdraw/` | Verified | `{"confirm": "WITHDRAW"}`: exactly that word, case-sensitive (D-039); anything else → 400 explaining that withdrawal is permanent. Final and idempotent; returns `{survey, status}` (`WITHDRAWN` while open, `RECORDED` after closure). |
 
 Submit, revise and withdraw are throttled per account (`UNIVOX_THROTTLE_RESPONSES_USER`,
 60/hour) and per IP (`UNIVOX_THROTTLE_RESPONSES_IP`, 300/hour). A survey you cannot discover
@@ -343,7 +343,7 @@ retention).
 | GET | `/surveys/{id}/results/` | Public | Released when timing **and** audience allow (D-010, D-025, D-031). Otherwise 403 `results_not_available` with `details.reason`: `not_open`, `authentication_required`, `audience_restricted`, `after_closing`, `after_participation`. Hidden and removed surveys are 404. Query parameters are ignored: there are no filters. |
 | GET | `/surveys/{id}/text-responses/?question={id}` | Public | Moderated, de-identified public text of one text question (`PUBLIC_AFTER_MODERATION` surveys only), paginated `{count, next, previous, results: [{text}]}`. Same access as the results, plus the threshold for the survey and the question (`reason: suppressed`). Private text → 403 `text_not_public`. |
 | GET | `/creator/surveys/{id}/results/` | Creator(org) | Oversight aggregates whatever the release timing (D-033), still withheld below five. Ended creators lose it. |
-| GET | `/creator/surveys/{id}/text-responses/?question={id}` | Creator(org) | `PRIVATE` surveys: the raw answers (threshold-gated, random order, no ids or times). Public-text surveys: only the approved public versions. |
+| GET | `/creator/surveys/{id}/text-responses/?question={id}` | Creator(org) | `PRIVATE` surveys (D-038): the answers as `{text, redacted[]}`, with emails, phone numbers, ID-like numbers, links, handles, self-identification and titled names replaced by `[removed: …]`; random order; no ids, times or cross-question links; only when the question has ≥5 counted answers **and** ≥5 texts are still held. Not guaranteed anonymous. Public-text surveys: only the approved public versions. Former creators, other organizations and administrators are refused. |
 | GET | `/admin/surveys/{id}/results/` | Admin | Oversight aggregates, removed surveys included. |
 
 The results document has the same shape for every audience; `access` says why it was
@@ -371,6 +371,9 @@ suppressed, answered`, and the rating distribution lists the values 1 to 5.)
 
 - `source` is `LIVE` while the survey accepts responses and `FINAL_SNAPSHOT` once it
   stopped: frozen at closure, so later withdrawals do not change it (D-027).
+- Every results and text response (including 403s) carries `Cache-Control: no-store,
+  private` and `Vary: Cookie`, so no browser or proxy keeps figures that later become
+  withheld or that another viewer may not see.
 - Fewer than five counted respondents: `suppressed: true`, `respondents.count: null`, and
   every question is `suppressed` with no figures. A question answered by fewer than five
   people is suppressed on its own. Percentages are of the question's answered count;
@@ -387,13 +390,16 @@ survey you could open over REST.
 
 | Direction | Message |
 |---|---|
-| server → client | `{"type": "subscribed", "survey", "status", "results_available", "version"}` on connect, and in reply to `sync` |
-| server → client | `{"type": "results.changed", "survey", "version"}` when the released results changed (only to viewers who may see them) |
-| server → client | `{"type": "survey.changed", "survey", "status", "results_available", "version"}` after a lifecycle change |
+| server → client | `{"type": "subscribed", "survey", "status", "results_available", "version", "suppressed"}` on connect, and in reply to `sync` |
+| server → client | `{"type": "results.changed", "survey", "version", "suppressed"}` when the released results changed (only to viewers who may see them) |
+| server → client | `{"type": "survey.changed", "survey", "status", "results_available", "version", "suppressed"}` after a lifecycle change |
 | client → server | `{"type": "ping"}` → `{"type": "pong"}`; `{"type": "sync"}` → `subscribed` |
 
 Messages never contain counts, answers or identities: refetch the REST results, which
-re-authorize every time. `version` is an opaque value that changes only when the released,
+re-authorize every time. `suppressed` is `true` below the five-respondent threshold (for
+example after a withdrawal takes a survey from five to four) and `null` when results are not
+available to you: **clients must then discard every figure they display.** It never says
+how many responded. `version` is an opaque value that changes only when the released,
 already suppressed document changes, so it does not tick with each response below the
 threshold. `results.changed` notices are coalesced per connection
 (`UNIVOX_RESULTS_NOTIFY_COALESCE_SECONDS`, default 2); `survey.changed` is sent at once and supersedes a pending notice. Close codes: 4400 bad frame (512
@@ -431,7 +437,7 @@ audited per person.
 | Viewer | LIVE | AFTER_PARTICIPATION | AFTER_CLOSING |
 |---|---|---|---|
 | Visitor (audience `EVERYONE`) | while active and after | never | after closure |
-| Eligible member (`EVERYONE` or `ELIGIBLE_MEMBERS`) | while active and after | after their own counted submission, also after closure (D-031), while the participation record exists (30 days after closure) | after closure |
+| Eligible member (`EVERYONE` or `ELIGIBLE_MEMBERS`) | while active and after | after their own counted submission, also after closure (D-031). After the 30-day participation-record deletion only through a results entitlement (D-036), **currently disabled** pending approval of its retention period, so access ends then | after closure |
 | Ineligible member (`ELIGIBLE_MEMBERS`) | never | never | never |
 | Members and visitors (`CREATORS_AND_ADMINS`) | never | never | never |
 | Active creator of the organization | always once opened (oversight) | same | same |
@@ -439,7 +445,8 @@ audited per person.
 
 Every cell is subject to the five-respondent threshold, and nothing is shown before a
 survey opens. A creator whose assignment ended (revocation included) falls back to the
-public rules.
+public rules. Withdrawn participants, re-registered accounts after account withdrawal, and
+removed surveys never qualify through an entitlement.
 
 ### CSV import format
 
@@ -465,7 +472,7 @@ diwa.lacson@cmu.edu.ph,Diwa Lacson,FACULTY,COE,,F-0003,ACTIVE
 | `migrate` | Apply schema migrations (idempotent). |
 | `grant_administrator <email> --reason "..."` | Bootstrap the first administrator (audited, `source: cli`). |
 | `seed_demo_data [--students N] [--faculty N] [--with-accounts --password P]` | Fictional demo colleges and records; with `--with-accounts`, also the `demo.admin`, `demo.creator` and `demo.participant` accounts, a demo organization and eight demo surveys (draft, scheduled, active, closed and removed; student-only, faculty-only, college- and year-level-restricted, multi-question, one with a cover), plus eight Phase 3 results surveys answered by twelve fictional `demo.respondentNN` accounts that cannot sign in (zero, three, five and nine respondents, revisions, withdrawals, a closed snapshot, moderated public text, private text, different timings and audiences). Surveys and their responses are created once and kept on later runs. Refuses production settings. |
-| `retention_cleanup [--dry-run] [--task unverified-accounts\|expired-otps\|audit-events\|inactive-drafts\|raw-text-responses\|participation-records\|maintenance-runs\|all]` | D-013/D-026 retention. Idempotent, audited, never automatic at startup. `inactive-drafts` deletes drafts untouched for 12 months with their covers, **except drafts cancelled by revocation (D-034)**. `raw-text-responses` and `participation-records` act 30 days after a survey's end. A full run also reports (never deletes) archive-expired surveys and kept D-034 drafts. Shares the maintenance advisory lock. |
+| `retention_cleanup [--dry-run] [--task unverified-accounts\|expired-otps\|audit-events\|inactive-drafts\|raw-text-responses\|participation-records\|results-entitlements\|maintenance-runs\|all]` | D-013/D-026 retention. Idempotent, audited, never automatic at startup. `inactive-drafts` deletes drafts untouched for 12 months with their covers, **except drafts cancelled by revocation (D-034)**. `raw-text-responses` and `participation-records` act 30 days after a survey's end (the latter first writes D-036 results entitlements when enabled); `results-entitlements` deletes expired ones and those of removed surveys. A full run also reports (never deletes) archive-expired surveys and kept D-034 drafts. Shares the maintenance advisory lock. |
 | `run_survey_lifecycle [--dry-run] [--loop SECONDS]` | Activates scheduled surveys whose start has passed and closes those whose end has passed (freezing their snapshot). Idempotent and safe to run concurrently. |
 | `run_maintenance [--dry-run] [--task lifecycle\|retention\|all] [--force] [--loop SECONDS]` | D-030 scheduled maintenance: lifecycle on every run, retention when the last real run is older than `UNIVOX_MAINTENANCE_RETENTION_INTERVAL_SECONDS` (1 day). Each task runs under a PostgreSQL advisory lock (overlapping runs skip) and is logged in `MaintenanceRun`. Exit code 1 when a task failed. The Compose `scheduler` profile runs it with `--loop 60`. |
 | `spectacular --validate --file openapi.yml` | Export the OpenAPI schema. |

@@ -395,3 +395,21 @@ creator endpoint and administrator endpoint: below five no number at all is rele
 ## M3.17 — End-to-end verification `[~]`
 - [x] Live walkthrough in an isolated Compose project with real Redis and WebSockets
       (`docs/PHASE3_EVIDENCE.md`).
+
+## M3.18 — Final policy corrections (D-035 to D-039, 2026-11-24) `[~]`
+- [x] D-035 guard verified: normalized institutional email is the authoritative identifier;
+      an additional university-ID guard is stored when the record has an ID; legacy
+      email-only guards keep working, nothing migrated or deleted.
+- [x] D-036 results entitlements for `AFTER_PARTICIPATION` after record deletion: keyed,
+      unlinked, deleted with the account, purged on expiry and removal, capped at the
+      archive; **disabled (0 days) until the owner approves a retention period**.
+- [x] D-037 administrator-only moderation: verified (no code change).
+- [x] D-038 private text: redaction of identifiers and likely names; live text count must
+      also reach five after closure; former, unrelated and administrator viewers refused.
+- [x] D-039 exact `WITHDRAW` confirmation with a permanence warning.
+- [x] D-034 reaffirmed; scheduled maintenance never deletes revocation-cancelled drafts.
+- [x] Real-time privacy: `suppressed` flag on every push message (5→4 invalidation, no
+      counts); `Cache-Control: no-store, private` and `Vary: Cookie` on results and text.
+
+**Acceptance:** `tests/test_phase3_corrections.py` and the new realtime test pass; full
+suite, Ruff, migration check, OpenAPI and E2E (46/46) pass; owner acceptance pending.

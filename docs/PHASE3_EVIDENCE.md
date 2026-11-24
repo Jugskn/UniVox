@@ -118,8 +118,8 @@ card has the new `viewer_participation` field.
 |---|---|---|
 | R-17 | Live results reveal how counts changed between two refreshes (differencing), and a unanimous small question reveals each answer (homogeneity); there is no cell-level suppression | D-029 is a minimum; consider `AFTER_CLOSING` for sensitive topics, or a higher `UNIVOX_RESULTS_MIN_RESPONDENTS` |
 | R-18 | Whoever holds both HMAC secrets and the database can link answers to accounts | Secrets only in the host secret store; documented in D-012 defaults |
-| R-19 | `AFTER_PARTICIPATION` results become creator/admin-only once participation records are deleted (30 days after closure) | Owner to confirm (review item in DECISIONS) |
-| R-20 | Creators read raw `PRIVATE` text; administrators moderate public text | Interpretations flagged **(review)** in DECISIONS |
+| R-19 | `AFTER_PARTICIPATION` results became creator/admin-only once participation records were deleted | **Addressed by D-036** (entitlements); still applies until its retention period is approved and `UNIVOX_RESULTS_ENTITLEMENT_RETENTION_DAYS` is set |
+| R-20 | Creators read raw `PRIVATE` text; administrators moderate public text | **Resolved:** approved as D-037 and D-038 (with redaction) |
 | R-21 | Per-event re-authorization costs database queries per connection; no WebSocket connection cap | Campus scale is fine; add a proxy connection limit in Phase 7 |
 | R-22 | Production Redis and scheduler hosts are not chosen (D-022, D-030) | Phase 7; `univox.I002` reports a missing Redis |
 | R-23 | Archive deletion after four years is reported, not performed | Needs an approved procedure |
@@ -128,3 +128,36 @@ card has the new `viewer_participation` field.
 
 Phase 1 and 2 risks R-1 to R-16 are unchanged, except that R-11 (production scheduler)
 now has an approved mechanism (D-030) and an extended command, with the host still open.
+
+## 7. Final policy corrections (2026-11-24, D-035 to D-039)
+
+| Policy | Status before | Change | Evidence |
+|---|---|---|---|
+| A — public moderation, administrators only (D-037) | correct | none (verified) | creator approve/reject → 403; queue admin-only (matrix); identifiers block approval |
+| B — private text (D-038) | partly | identifiers and likely names redacted (`redacted[]` per item); after closure the held texts must also number ≥5 | redaction, question threshold, live count after withdrawal, former/unrelated/admin/public refused, gone after 30-day retention |
+| C — AFTER_PARTICIPATION entitlements (D-036) | access ended at 30 days | `ResultsEntitlement` (survey, keyed value, day, expiry) written at record deletion from the respondent key, before the key is erased; deleted with the account; purged on expiry/removal; capped at the archive end; **disabled by default** | 11 tests incl. disabled default, enabled access, no linkage, audience and threshold kept, withdrawal, expiry, removal, cap |
+| D — `WITHDRAW` confirmation (D-039) | correct, lenient message | exact, case-sensitive word; message explains permanence | 5 wrong inputs refused; E2E 4c |
+| E — D-034 drafts | correct | none | `run_maintenance --task retention --force` twice keeps them |
+| F — guard identifier (D-035) | email-based (matches approved architecture) | additional university-ID guard; legacy rows untouched | normalization, replaced-record scenario, legacy compatibility, rotation, no guard in API bodies |
+| Real-time privacy | 5→4 sent a bare version change | `suppressed` flag on all messages; `no-store` caching headers | WS 5→4 test, E2E 11d, header test |
+
+**New migration:** `responses.0002_results_entitlement` (additive). Fresh databases: the test
+database is built from migrations on every run. Upgrade path: applied to the isolated
+`univox-p3e2e` database (`Applying responses.0002_results_entitlement... OK`) and, through
+the `migrate` dependency, to the development database.
+
+**Verification after the corrections:** full suite **977 passed, 95.85 % coverage**;
+Ruff clean; `makemigrations --check` no changes; OpenAPI 0 warnings, 100 operations; system
+check clean; deploy check exit 0 (Info I001 only); pip-audit no known vulnerabilities;
+hygiene passed. E2E on the isolated project with real Redis: **46/46** (main 32, retention 5,
+Redis down 3, Redis up 6). The README acceptance walkthrough ran in Windows PowerShell 5.1
+with all expected outcomes, including both WebSocket pushes.
+
+**Residual risks (unchanged by design):** a viewer who saw results at five respondents and
+again at four, or before and after one more answer, can still compare what they saw
+(differencing); unanimity in a small question reveals each answer (homogeneity); figures
+already shown cannot be withdrawn from a viewer's memory or copies. The `suppressed`
+invalidation and `no-store` headers limit, not remove, this. Stronger options need a policy
+change (for example `AFTER_CLOSING` for sensitive surveys, or a higher threshold).
+Permission changes reach an open socket at its next event, not instantly; REST always
+re-checks.
