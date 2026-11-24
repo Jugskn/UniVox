@@ -293,6 +293,18 @@ ENDPOINTS = [
     # --- Phase 2: creator workspace ---
     # Phase 4: college reference list for the survey builder
     ep("creator-college-list", "get", "/api/v1/creator/colleges/", CREATOR),
+    # Phase 5 GENES: no API key in tests, so allowed callers get 503 (never a 401/403 denial).
+    ep(
+        "creator-survey-generate",
+        "post",
+        "/api/v1/creator/surveys/generate/",
+        CREATOR,
+        {
+            "organization": "{org}",
+            "prompt": "A survey about campus library services.",
+            "question_count": 3,
+        },
+    ),
     ep("creator-survey-list", "get", "/api/v1/creator/surveys/", CREATOR),
     ep(
         "creator-survey-list",

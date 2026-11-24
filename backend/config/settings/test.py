@@ -23,3 +23,5 @@ UNIVOX_RESULTS = {
     "NOTIFY_COALESCE_SECONDS": 0.0,
     "ENTITLEMENT_RETENTION_DAYS": 1461,  # the approved default (D-036)
 }
+# Tests must never reach Google, even when the developer's .env holds a real key (D-040).
+UNIVOX_GENES = {**UNIVOX_GENES, "API_KEY": ""}

@@ -553,6 +553,26 @@ D-036 to D-039) while building the frontend. No business policy was changed.
   own volume, media and mail folders, higher throttles, no notice coalescing), reset and
   reseeded per run. The development database is never touched.
 
+## D-040 GENES (GenerateSurveys) replaces the question-quality assistant - Approved (2026-11-24)
+- Phase 5 is an AI survey generator: an active creator of an accredited organization describes
+  a survey (prompt, question count, language, audience wording) and receives an unsaved draft
+  with title, description and ordered questions of the five existing types.
+- Provider: Google Gemini API, **free tier only**, REST `generateContent` with a JSON response
+  schema (no SDK, so no new dependency). Default model `gemini-2.5-flash-lite`, configurable
+  with `GEMINI_MODEL`. `GEMINI_API_KEY` is read by the backend only. No paid fallback.
+- Output is untrusted: validated strictly server-side; the creator's text is passed as quoted
+  subject matter. Only the prompt, language, audience wording and count go to Google; no
+  responses, identities, memberships or existing survey data.
+- Nothing is created, overwritten or published by generation. "Use this draft" creates a new
+  draft through the ordinary endpoints; the audience text never sets eligibility.
+- Cost control: per-account throttle `genes_user` (10/hour), bounded sizes, one retry on
+  transient server errors only (never on quota errors), tests always mocked, test settings blank
+  the key.
+- Free-tier prompts may be used by Google to improve its products; the UI tells creators not to
+  enter personal or confidential information. Revisit before production.
+- Future, optional: question-quality analysis and single-question regeneration.
+- Phase 4 is approved for progression; manual acceptance and refinements move to Phase 6.
+
 ## Pending decisions (not covered by the restored Phase 0 list)
 
 | ID | Decision | Needed before |
@@ -586,3 +606,6 @@ D-026, D-029 and D-030 are kept in their *History* lines.
   "Phase 5 only" and D-011's "implemented in Phase 4" refer to the original numbering.
   Phase 3 was recorded as owner-accepted for progression with one qualification (see
   `docs/CHECKLIST.md`).
+- **N-5 (2026-11-24): Phase 5 scope.** The owner replaced the planned question-quality
+  assistant with GENES (D-040). References above to "Phase 5 = AI analysis" now mean GENES;
+  the quality assistant is an optional future enhancement.

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import socket
 import urllib.error
 import urllib.request
@@ -163,10 +164,11 @@ def _call_provider(payload: dict) -> dict:
             return json.loads(raw)
         except urllib.error.HTTPError as exc:
             code = exc.code
+            status_name = _provider_status(exc)
             exc.close()
             if code in (500, 502, 503, 504) and attempt + 1 < attempts:
                 continue  # one bounded retry on transient provider faults
-            raise _map_http_error(code) from None
+            raise _map_http_error(code, status_name) from None
         except TimeoutError:
             raise _err(
                 "genes_timeout",
@@ -192,7 +194,18 @@ _INVALID = "GENES returned a draft that could not be used. Try generating again.
 _PROVIDER = "The AI service is having trouble right now. Try again later or create manually."
 
 
-def _map_http_error(code: int) -> GenesError:
+def _provider_status(exc: urllib.error.HTTPError) -> str:
+    """Google's short error enum (e.g. NOT_FOUND), for logs. Nothing else from the body."""
+    try:
+        name = json.loads(exc.read(4096))["error"]["status"]
+    except Exception:
+        return ""
+    return name if isinstance(name, str) and re.fullmatch(r"[A-Z_]{3,40}", name) else ""
+
+
+def _map_http_error(code: int, status_name: str = "") -> GenesError:
+    if code != 429:
+        logger.warning("GENES provider returned HTTP %s %s", code, status_name)
     if code == 429:
         return _err(
             "genes_quota_exhausted",
@@ -207,13 +220,11 @@ def _map_http_error(code: int) -> GenesError:
         )
     if code in (400, 401, 403):
         # Bad request shape, invalid key or API not enabled: a configuration problem.
-        logger.warning("GENES provider rejected the request (HTTP %s)", code)
         return _err(
             "genes_unavailable",
             "GENES is not configured correctly on this server. Create the survey manually.",
             status.HTTP_503_SERVICE_UNAVAILABLE,
         )
-    logger.warning("GENES provider error (HTTP %s)", code)
     return _err("genes_provider_error", _PROVIDER, status.HTTP_502_BAD_GATEWAY)
 
 

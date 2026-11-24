@@ -12,7 +12,8 @@ An ITSD 85 project for a single university. The work goes backend first, then fr
 | 2 | Surveys: authoring, questions, covers, publication and lifecycle, discovery, eligibility, admin oversight | Accepted |
 | 3 | Participation, anonymous responses, privacy-preserving results, text moderation, real-time updates, scheduled maintenance | Accepted for progression, with one qualification (`docs/CHECKLIST.md`) |
 | **4** | **Web frontend (React) and backend integration: carousel, questionnaire, live results, creator and admin dashboards** | **Implemented and verified; owner acceptance pending** (`docs/CHECKLIST.md`, `docs/PHASE4_EVIDENCE.md`) |
-| 5–7 | AI question analysis, further integration, deployment | Not started (order per `docs/DECISIONS.md` N-4) |
+| **5** | **GENES: AI survey generator (Gemini free tier) in the creator flow** | **Implemented, verified with mocked Gemini; live smoke test pending; owner acceptance pending** (`docs/CHECKLIST.md`, D-040) |
+| 6–7 | Integration, acceptance testing, refinements, deployment | Not started |
 
 Stack: Python 3.13, Django 5.2 LTS, Django REST Framework, Django Channels (Daphne),
 PostgreSQL 17, Redis 8, Docker Compose.
@@ -525,13 +526,18 @@ weak, placeholder or reused keys, or with an empty or wildcard `DJANGO_ALLOWED_H
 | `UNIVOX_REDIS_SOCKET_TIMEOUT_SECONDS`, `UNIVOX_REDIS_RETRY_SECONDS` | Redis connect timeout (1 s) and circuit-breaker pause after a failure (30 s). |
 | `UNIVOX_MAINTENANCE_RETENTION_INTERVAL_SECONDS` | How often `run_maintenance` runs retention (1 day). |
 | `UNIVOX_RESULTS_ENTITLEMENT_RETENTION_DAYS` | D-036 (approved): `AFTER_PARTICIPATION` results entitlements after participation records are deleted. **1461 (default and Compose)** = until the 4-year archive end measured from closure; every expiry is capped there. `0` disables new entitlements. |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | GENES (D-040), backend only. Free-tier key from Google AI Studio in your local `.env` (never committed); unset = GENES reports "unavailable" and manual creation is unaffected. Model defaults to `gemini-2.5-flash-lite`. Also `UNIVOX_GENES_MAX_QUESTIONS` (25), `UNIVOX_GENES_TIMEOUT_SECONDS` (30), `UNIVOX_THROTTLE_GENES_USER` (10/hour). Recreate the `api` container after changing `.env`. |
 | `DATABASE_URL` | PostgreSQL URL (Compose builds it from `POSTGRES_*`). |
 | `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `CSRF_TRUSTED_ORIGINS` | Explicit comma-separated allow-lists. |
 | `UNIVOX_RETENTION_*`, `UNIVOX_OTP_*`, `UNIVOX_THROTTLE_*`, `UNIVOX_CSV_IMPORT_*` | Policy knobs. Defaults follow D-013 and `docs/API.md`. |
 | `UNIVOX_NUM_PROXIES` | Trusted reverse proxies in front of the API (for client IPs). |
 | `UNIVOX_MAX_REQUEST_BYTES` | Request body cap, enforced before parsing (default about 2 MiB). |
 
-## Known limitations (Phases 1 to 4)
+## Known limitations (Phases 1 to 5)
+
+- **GENES depends on Google's free tier**: small quotas, possible outages, and prompts may be
+  used by Google to improve its products. Output can be wrong or leading; creators must review
+  it. The live smoke test with the owner's key is not yet confirmed (`docs/CHECKLIST.md` M5.3).
 
 - **Redis is a single local container.** Throttles and the channel layer are shared across
   processes only while it is up; during an outage throttles are per process again and push

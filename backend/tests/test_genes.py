@@ -501,3 +501,17 @@ def test_generated_draft_is_creatable_through_existing_endpoints(survey_env, pro
     survey = Survey.objects.get(pk=sid)
     assert survey.status == "DRAFT"  # never auto-published
     assert survey.questions.count() == 5
+
+
+def test_provider_status_enum_is_logged_without_body_text(survey_env, provider, caplog):
+    err = urllib.error.HTTPError(
+        genes.API_ROOT,
+        404,
+        "x",
+        {},
+        io.BytesIO(b'{"error": {"status": "NOT_FOUND", "message": "zebra secret detail"}}'),
+    )
+    provider.queue = [err]
+    survey_env.client("creator").post(URL, body(survey_env), format="json")
+    assert "404 NOT_FOUND" in caplog.text
+    assert "zebra" not in caplog.text

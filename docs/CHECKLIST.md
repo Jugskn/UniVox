@@ -563,3 +563,58 @@ suite, Ruff, migration check, OpenAPI and E2E (46/46) pass; owner acceptance pen
 - [x] README (run, walkthrough), `docs/FRONTEND.md`, `docs/API.md`, `docs/DECISIONS.md`
       (N-4, Phase 4 defaults), `docs/PHASE4_EVIDENCE.md`, frontend CI job.
 - [ ] Owner acceptance.
+
+---
+
+# Phase 5 - GENES (GenerateSurveys), AI survey drafting
+
+> Authorized by the owner on 2026-11-24 to run M5.0-M5.4 continuously, with local commits at
+> verified milestones. Nothing is pushed or deployed; no paid services; Phase 6 is not started.
+> **Phase 4 is approved for progression.** Its final manual acceptance, extensive regression
+> testing, debugging and noncritical UI refinements move to Phase 6.
+> **Scope change (D-040):** the originally planned question-quality assistant is replaced by
+> GENES. Question-quality assistance and single-question regeneration are optional future
+> enhancements after all essential phases.
+> Status `[~]` = implemented and verified, owner acceptance pending.
+
+## M5.0 - Scope and decision record `[x]`
+- [x] D-040 (GENES: Gemini free tier, backend only), Phase 4 progression, N-5 recorded.
+
+## M5.1 - Backend: generation endpoint `[~]`
+- [x] `POST /api/v1/creator/surveys/generate/` (`apps/surveys/genes.py`): active creators of an
+      accredited organization only; returns an unsaved draft; persists nothing.
+- [x] Gemini REST `generateContent` with structured JSON (response schema); key in the
+      `x-goog-api-key` header, backend-only; configurable `GEMINI_MODEL`.
+- [x] Strict validation of the output against the builder limits (types, options, selections,
+      text lengths, control characters); bounded prompt (1500), questions (25, capped by the
+      survey limit), output tokens, timeout (30 s) and retries (1, transient 5xx only).
+- [x] Per-account throttle `genes_user` (10/hour); stable error codes for missing key, quota,
+      model, timeout, provider and invalid-output failures; no key, prompt or provider text in
+      logs or responses (only Google's status enum is logged).
+- [x] Audit event `survey.genes_generated` (counts and model only).
+- [x] OpenAPI, typed client, permission-matrix route; `.env.example` and Compose pass-through.
+- [x] Tests: `backend/tests/test_genes.py` (61, mocked provider); test settings blank the key.
+
+## M5.2 - Frontend: GENES in the creation flow `[~]`
+- [x] "Start from scratch" / "Generate with GENES" choice; prompt, question count, language,
+      audience; loading state; preview; Regenerate; Use this draft; actionable errors.
+- [x] Accuracy and privacy notice. Accepting creates a NEW draft through the ordinary creator
+      endpoints (rolled back if a question fails) and opens the builder; eligibility,
+      schedule and publishing stay with the creator.
+- [x] Tests: `CreateSurveyPage.test.tsx` (7).
+
+## M5.3 - Verification and live smoke test `[~]`
+- [x] Backend: ruff clean; `test_genes.py` 61 passed; permission matrix and authoring suites
+      passed (541 across `test_genes`, `test_survey_authoring`, `test_permission_matrix`).
+- [x] Frontend: lint, typecheck, 114 unit tests, production build, prettier all pass.
+- [ ] **Live Gemini smoke test: NOT confirmed.** With the owner's key and
+      `gemini-2.5-flash-lite`, `models.get` confirmed the model exists and supports
+      `generateContent`, but the one `generateContent` call returned HTTP 404 (mapped to
+      `genes_model_unavailable`). A second diagnostic call was not made (owner: no repeated
+      debugging calls). The service now logs Google's status enum on failure to diagnose it.
+      Needs one owner-approved retry; the logged status says what Google rejected.
+
+## M5.4 - Documentation `[~]`
+- [x] `docs/DECISIONS.md` (D-040, N-5), `docs/API.md`, README (setup, config), this checklist.
+- [ ] Owner acceptance. Phase 5 stays "implemented, awaiting owner acceptance"; the live smoke
+      test is an open item.
