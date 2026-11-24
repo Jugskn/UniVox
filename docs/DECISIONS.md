@@ -267,6 +267,64 @@ automatic closure); replaced on 2026-11-24.
 - Former creators (assignment ended, for example by revocation) lose oversight access.
   Administrators keep it, including for removed surveys.
 
+## D-022 Push transport and shared cache — Approved (2026-11-24)
+*History:* pending since Phase 0 ("Django Channels WebSockets vs. SSE, and whether Redis is
+needed; the same choice decides the shared cache for production throttling"). Approved on
+2026-11-24 as follows.
+- Real-time result updates use **Django Channels WebSockets**.
+- **Redis** is the shared channel layer and the shared cache for production-relevant
+  authentication and API throttling. Locally it runs in Docker Compose and is configured
+  through environment variables (`REDIS_URL`). No cloud infrastructure is provisioned.
+- WebSocket connections authenticate with the existing session cookie (D-021), validate the
+  `Origin` header against an explicit allow-list, and are authorized per survey. Unauthorized
+  viewers cannot subscribe to results.
+- Individual answers and respondent identities are never broadcast. Event payloads are
+  bounded. Clients reconnect and resynchronize; Redis outages degrade gracefully and are
+  documented, together with the future production configuration.
+
+## D-026 Archived text responses — Approved (2026-11-24)
+*History:* pending since Phase 2 ("fate of moderated public text in the 4-year archive, given
+raw text is deleted 30 days after closure"). Approved on 2026-11-24 as follows.
+- Raw text responses are deleted **30 days after survey closure**.
+- Only explicitly approved, de-identified public text is retained, and only when the survey's
+  settings and the applicable privacy policy permit it.
+- Private text never becomes public. Public text needs moderation approval.
+- Moderation identifies and removes personal identifiers and potentially identifying
+  contextual details. De-identification is never claimed to guarantee absolute anonymity.
+  If safe de-identification cannot be established, the text is neither published nor
+  archived.
+- Consent, withdrawal and retention rules are respected. Retention operations are idempotent
+  and auditable. Raw text is never retained indefinitely.
+
+## D-029 Minimum aggregation threshold — Approved (2026-11-24)
+*History:* pending since Phase 0. Approved on 2026-11-24 as follows.
+- Aggregates are released only when at least **five distinct valid respondents** contribute.
+  The threshold applies to public, eligible-member, creator and administrator views alike.
+- Count distinct valid respondents, not answers. Withdrawn and invalid submissions are
+  excluded. Revisions never increase respondent counts.
+- Unsafe subgroup breakdowns are suppressed. Inference through filters, percentages, totals,
+  metadata or complementary calculations is prevented. Privacy is re-evaluated after
+  revisions and withdrawals. When disclosure safety is uncertain, suppress.
+- The threshold is a minimum safeguard, not a guarantee of anonymity.
+
+## D-030 Production scheduling — Approved (2026-11-24)
+*History:* pending since Phase 2 ("production scheduler for survey lifecycle transitions").
+Approved on 2026-11-24 as follows.
+- Scheduled work runs as **idempotent Django management commands** started by a dedicated
+  scheduled worker or a cron-compatible mechanism. The production host is still open.
+- The existing local scheduler stays. Phase 3 extends scheduled maintenance.
+- Concurrent runs must not conflict; repeated runs are safe; runs are logged; frequencies and
+  recovery are documented.
+
+## D-034 Drafts cancelled by accreditation revocation — Approved (2026-11-24)
+*History:* new on 2026-11-24 (the identifier D-034 was the next free one).
+- Surveys returned to `DRAFT` because their organization's accreditation was revoked
+  (D-032) keep a durable cancellation marker with the reason, and their original schedule
+  (published, start and end times) is preserved.
+- Ordinary inactive-draft cleanup (D-013, 12 months) never deletes them **until a specific
+  retention policy is approved**. No final retention duration is set.
+- Administrators can see the marker.
+
 ## Phase 2 implementation defaults (2026-11-23) — owner may revise
 These are parameter choices inside approved decisions, not new architecture.
 
@@ -309,17 +367,93 @@ These are parameter choices inside approved decisions, not new architecture.
   them. **Superseded by D-032 (2026-11-24):** revocation now closes active surveys and
   cancels scheduled ones.
 
+## Phase 3 implementation defaults (2026-11-24) — owner may revise
+These are parameter and design choices made inside the approved decisions (D-009, D-010,
+D-012, D-013, D-022, D-026, D-027, D-029, D-030, D-031, D-033). Items marked **(review)**
+are interpretations the owner should confirm.
+
+- **Identifiers (D-012).** Survey guard = HMAC-SHA256(`UNIVOX_PARTICIPATION_GUARD_KEY`,
+  survey id + normalized institutional email); stored alone with the survey id and the
+  *day*, never joined to answers. Respondent key = HMAC-SHA256(`UNIVOX_RESPONDENT_KEY_SECRET`,
+  a new separate secret, survey id + a random per-account salt). Neither is ever returned
+  by the API, logged or broadcast. Production refuses weak or reused values for both.
+- **Key rotation and recovery.** Set the old value as `*_PREVIOUS` while rotating; lookups
+  accept both, new rows use the current key. Rotating the guard key without `*_PREVIOUS`
+  would let members answer *active* surveys again; rotating the respondent secret without it
+  makes current answers unreachable for view, revision and withdrawal (the guard still blocks
+  a second answer). If a key is lost, close every active survey before issuing a new one.
+- **Account withdrawal.** Active surveys: the member's responses are withdrawn (answers
+  deleted). Closed or removed surveys: the snapshot is frozen and the link severed; answers
+  stay anonymous and raw text follows the 30-day rule (D-027). Approved public text from the
+  member is withdrawn everywhere (D-026, respect withdrawal). The salt is erased; guards stay.
+- **Response withdrawal** (one survey) is final: the guard stays, so the member cannot answer
+  again. Answers and raw text are deleted at once, while active or after closure. After
+  closure the frozen snapshot keeps the released results unchanged (D-027) and the link is
+  severed. A confirmation (`"WITHDRAW"`) is required. **(review)**
+- **Revision** needs `allow_response_revision`, an open survey and current eligibility; it
+  replaces the whole questionnaire. Only a revision number and a day are recorded; earlier
+  answers are not kept (data minimization). No post-closure revisions.
+- **Duplicate prevention.** The survey row lock (`select_for_update`, the same lock every
+  lifecycle transition takes) serializes a member's requests; unique constraints on
+  (survey, guard) and (survey, respondent key) are the database backstop. `Idempotency-Key`
+  lets a client retry a submit safely (200 with the original result instead of 409).
+- **Audit.** Accepted submissions, revisions and withdrawals are deliberately **not** audited
+  per person. Refused attempts are audited without actor, IP or user agent: survey, reason
+  code and a keyed 16-hex fingerprint of the client address.
+- **Threshold (D-029)** applies to the survey (distinct counted respondents) and to each
+  question (respondents who answered it). Below five, no counts, percentages, means, totals
+  or answered counts are released to anyone; the respondent total shows as withheld. There
+  are no filters or subgroup breakdowns: submissions store no membership attributes, so
+  breakdowns cannot be computed. Per-option counts are shown once a question passes the
+  threshold (no cell-level suppression). Administrative counts (withdrawn, revised) are
+  banded the same way.
+- **Snapshots (D-027).** Frozen when a survey stops accepting responses (closure, scheduled
+  end, revocation closure, removal while active), and before any withdrawal or retention step
+  touches a survey whose end passed. Closed-survey results always come from the snapshot.
+- **Text release.** Public text: only for `PUBLIC_AFTER_MODERATION` surveys, only the
+  moderator's de-identified copy, only to viewers allowed to see results, and only when the
+  survey and the question pass the threshold. **Administrators moderate**; creators do not
+  moderate their own surveys' text. **(review)** Creators read raw text only of `PRIVATE`
+  surveys (the Phase 2 meaning of PRIVATE: "private to the organization's creators"),
+  threshold-gated, shuffled, without ids or times. Administrators never read private raw
+  text (D-033); they read raw text only in the moderation queue. **(review)**
+- **Moderation.** States PENDING, APPROVED, REJECTED, WITHDRAWN, EXPIRED. Approval requires
+  `confirm_deidentified`; it is refused while the deterministic screener finds a direct
+  identifier (email, phone, ID-like number, link, handle) in the public version, and softer
+  findings (self-identification, a titled name, contextual details) must be acknowledged.
+  The screener is an aid, not a de-identification guarantee. Moderator identity and notes are
+  kept only in the 12-month audit log.
+- **Retention (D-013, D-026).** 30 days after a survey's end: raw text deleted, pending
+  moderation expires, approved public text kept (except for removed surveys, where it
+  expires); participation guards, withdrawn shells and revision metadata deleted, and all
+  remaining answers severed from respondent keys. A consequence: `AFTER_PARTICIPATION`
+  results stay visible to participants only while participation records exist (30 days after
+  closure); afterwards only creators and administrators see them. **(review)** Counted
+  anonymous answers and snapshots stay with the closed-survey archive. Archive deletion after
+  4 years is **reported, not performed**, until a procedure is approved.
+- **Push (D-022).** WebSocket path `/ws/v1/surveys/{id}/results/`. Notifications carry no
+  data: `results.changed` with an opaque keyed version that changes only when the released
+  (suppressed) document changes, and `survey.changed`. Every event re-checks the session and
+  access; lost access closes the socket (4403/4401). Per-connection coalescing (2 s default).
+  Redis outage: notifications are dropped and logged, throttles fall back to per-process
+  memory, `/health/ready` reports `redis: down` and stays 200.
+- **Scheduling (D-030).** `run_maintenance` runs lifecycle every invocation and retention at
+  most daily, each under a PostgreSQL advisory lock; runs are logged in `MaintenanceRun`
+  (12-month retention). The Compose `scheduler` profile now runs `run_maintenance --loop 60`.
+- **ASGI server.** Daphne replaces Gunicorn (HTTP and WebSockets in one process) in the
+  production image; `runserver` serves ASGI in development.
+
 ## Pending decisions (not covered by the restored Phase 0 list)
 
 | ID | Decision | Needed before |
 |---|---|---|
 | D-020 | Production OTP email provider (free tier, no payment method) | Phase 7 (dev uses a mock) |
-| D-022 | Push transport (Django Channels WebSockets vs. SSE) and whether Redis is needed; the same choice decides the shared cache for production throttling (README, Known limitations) | Phase 3 |
-| D-026 | Fate of moderated public text in the 4-year archive, given raw text is deleted 30 days after closure | Phase 3 |
-| D-029 | Minimum aggregation threshold for small groups | Phase 3 |
-| D-030 | Production scheduler for survey lifecycle transitions (free option; for example, a GitHub Actions schedule or an in-process worker) | Phase 7 |
+| — | Final retention period for drafts cancelled by revocation (D-034) | Before such drafts may be cleaned up |
+| — | Reopening a closed survey and restoring a removed one (deferred since Phase 2) | Before either is built |
 
-D-023, D-024, D-025, D-027 and D-028 were approved on 2026-11-23 (sections above).
+D-023, D-024, D-025, D-027 and D-028 were approved on 2026-11-23, and D-022, D-026, D-029,
+D-030 and D-034 on 2026-11-24 (sections above). The superseded "pending" rows for D-022,
+D-026, D-029 and D-030 are kept in their *History* lines.
 
 ## Notes
 - **N-1 (2026-11-23):** A `.git` directory already exists from an earlier session: branch
