@@ -14,8 +14,8 @@ import { SurveyCover } from "./SurveyCover";
 function OrgFooter({ survey, respondents }: { survey: PublicSurvey; respondents: number | null }) {
   const org = survey.organization_detail;
   return (
-    <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-3">
-      <div className="flex min-w-0 items-center gap-2.5">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-white/10 pt-3">
+      <div className="flex min-w-0 flex-1 basis-40 items-center gap-2.5">
         <span
           aria-hidden
           className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xs font-bold text-forest-900 ring-2 ring-amber-300/70"
@@ -23,9 +23,9 @@ function OrgFooter({ survey, respondents }: { survey: PublicSurvey; respondents:
           {initials(org.acronym || org.name)}
         </span>
         <div className="min-w-0">
-          <p className="flex items-center gap-1 text-sm leading-tight font-semibold">
-            <span className="line-clamp-2">{org.name}</span>
-            <BadgeCheck aria-hidden className="size-4 shrink-0 text-leaf-400" />
+          <p className="flex items-start gap-1 text-sm leading-tight font-semibold">
+            <span className="min-w-0 [overflow-wrap:anywhere]">{org.name}</span>
+            <BadgeCheck aria-hidden className="size-4 shrink-0 self-start text-leaf-400" />
           </p>
           <p className="text-xs text-white/65">Accredited Organization</p>
         </div>
@@ -73,7 +73,12 @@ export function ActiveSurveyCard({ survey }: { survey: PublicSurvey }) {
 
   return (
     <article className="glass-strong overflow-hidden rounded-[1.4rem]" aria-labelledby={`card-${survey.id}`}>
-      <SurveyCover key={survey.id} cover={survey.cover} className="h-52 sm:h-56">
+      <SurveyCover
+        key={survey.id}
+        seed={survey.id}
+        cover={survey.cover}
+        className="h-44 sm:h-52 lg:h-48 xl:h-56"
+      >
         <div className="absolute inset-x-3 top-3 flex flex-wrap items-center justify-between gap-2">
           <GlassStatusPill status={survey.status} />
           {range && (
@@ -150,7 +155,7 @@ export function ActiveSurveyCard({ survey }: { survey: PublicSurvey }) {
 export function SideSurveyCard({ survey }: { survey: PublicSurvey }) {
   return (
     <div className="glass overflow-hidden rounded-2xl opacity-85">
-      <SurveyCover cover={survey.cover} className="h-36">
+      <SurveyCover seed={survey.id} cover={survey.cover} className="h-36">
         <span className="absolute top-3 left-3 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-forest-800">
           {survey.organization_detail.acronym || survey.organization_detail.name}
         </span>
@@ -172,10 +177,10 @@ export function SurveyTile({ survey }: { survey: PublicSurvey }) {
   const p = survey.viewer_participation;
   return (
     <article
-      className="glass group relative flex flex-col overflow-hidden rounded-2xl"
+      className="glass group relative flex w-full flex-col overflow-hidden rounded-2xl"
       aria-labelledby={`tile-${survey.id}`}
     >
-      <SurveyCover cover={survey.cover} className="h-36">
+      <SurveyCover seed={survey.id} cover={survey.cover} className="h-36">
         <div className="absolute top-3 left-3">
           <GlassStatusPill status={survey.status} />
         </div>

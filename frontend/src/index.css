@@ -100,6 +100,43 @@
       radial-gradient(circle at 80% 70%, rgb(70 201 90 / 0.35), transparent 50%),
       linear-gradient(135deg, #1a4a2c, #0b2416 70%);
   }
+  /* Branded fallback variants: a dotted grid plus a different light direction each. */
+  .gradient-cover-0 {
+    background-image:
+      radial-gradient(rgb(255 255 255 / 0.12) 1.2px, transparent 1.6px),
+      radial-gradient(circle at 20% 20%, rgb(154 240 160 / 0.45), transparent 48%),
+      radial-gradient(circle at 85% 80%, rgb(70 201 90 / 0.4), transparent 52%),
+      linear-gradient(135deg, #1f5a35, #0b2416 75%);
+    background-size:
+      22px 22px,
+      auto,
+      auto,
+      auto;
+  }
+  .gradient-cover-1 {
+    background-image:
+      radial-gradient(rgb(255 255 255 / 0.12) 1.2px, transparent 1.6px),
+      radial-gradient(circle at 80% 15%, rgb(250 220 120 / 0.32), transparent 45%),
+      radial-gradient(circle at 15% 85%, rgb(70 201 90 / 0.42), transparent 55%),
+      linear-gradient(200deg, #1d5a3a, #0a2a1b 75%);
+    background-size:
+      22px 22px,
+      auto,
+      auto,
+      auto;
+  }
+  .gradient-cover-2 {
+    background-image:
+      radial-gradient(rgb(255 255 255 / 0.12) 1.2px, transparent 1.6px),
+      radial-gradient(circle at 50% 0%, rgb(154 240 160 / 0.4), transparent 55%),
+      radial-gradient(circle at 10% 70%, rgb(40 150 110 / 0.5), transparent 50%),
+      linear-gradient(160deg, #17503a, #08201a 75%);
+    background-size:
+      22px 22px,
+      auto,
+      auto,
+      auto;
+  }
 }
 
 @utility scrollbar-none {

@@ -114,7 +114,7 @@ export function SurveyDetailPage() {
 
       <div className="mt-4 grid gap-6 lg:grid-cols-[1fr_20rem]">
         <article className="glass-strong overflow-hidden rounded-3xl" aria-labelledby="survey-title">
-          <SurveyCover cover={s.cover} className="h-48 sm:h-64">
+          <SurveyCover seed={s.id} cover={s.cover} className="h-48 sm:h-64">
             <div className="absolute top-4 left-4">
               <GlassStatusPill status={s.status} />
             </div>

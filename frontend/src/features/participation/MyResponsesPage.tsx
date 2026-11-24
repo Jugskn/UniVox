@@ -59,7 +59,7 @@ export function MyResponsesPage() {
         {query.data && query.data.length > 0 && (
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {query.data.map((s) => (
-              <li key={s.id}>
+              <li key={s.id} className="flex">
                 <SurveyTile survey={s} />
               </li>
             ))}

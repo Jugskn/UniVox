@@ -143,3 +143,17 @@ export function serverAnswerErrors(details: Record<string, unknown>): {
 export function sameAnswers(a: Answers, b: Answers): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
+
+/** One-line summary of an answer for the review step. */
+export function summarize(q: QuestionRead, answers: Answers): string {
+  const a = answers[q.id];
+  if (!a || !isAnswered(a)) return q.is_required ? "Not answered (required)" : "Skipped (optional)";
+  if (a.kind === "choice")
+    return q.options
+      .filter((o) => a.selected.includes(o.id))
+      .map((o) => o.label)
+      .join(", ");
+  if (a.kind === "rating") return `${a.value} out of 5`;
+  const t = a.value.trim();
+  return t.length > 160 ? `${t.slice(0, 160)}…` : t;
+}

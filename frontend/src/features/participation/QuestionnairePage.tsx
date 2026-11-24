@@ -19,6 +19,7 @@ import { cn, newIdempotencyKey } from "@/lib/format";
 import {
   initialAnswers,
   isAnswered,
+  summarize,
   sameAnswers,
   serverAnswerErrors,
   toSubmission,
@@ -381,17 +382,4 @@ export function QuestionnairePage({ mode }: { mode: "answer" | "revise" }) {
 
 function Wrap({ children }: { children: React.ReactNode }) {
   return <div className="mx-auto max-w-2xl px-4 py-10">{children}</div>;
-}
-
-function summarize(q: QuestionRead, answers: Answers): string {
-  const a = answers[q.id];
-  if (!a || !isAnswered(a)) return q.is_required ? "Not answered (required)" : "Skipped (optional)";
-  if (a.kind === "choice")
-    return q.options
-      .filter((o) => a.selected.includes(o.id))
-      .map((o) => o.label)
-      .join(", ");
-  if (a.kind === "rating") return `${a.value} out of 5`;
-  const t = a.value.trim();
-  return t.length > 160 ? `${t.slice(0, 160)}…` : t;
 }

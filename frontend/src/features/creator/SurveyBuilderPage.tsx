@@ -23,8 +23,9 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Alert, ErrorState, PageLoader, Spinner } from "@/components/ui/Feedback";
 import { Field, Input } from "@/components/ui/Form";
+import { PreviewQuestionnaire } from "./PreviewQuestionnaire";
 import { SurveyCover } from "@/features/discovery/SurveyCover";
-import { AUDIENCE_LABEL, QUESTION_TYPE_LABEL, TIMING_LABEL, cn, formatDateTime } from "@/lib/format";
+import { AUDIENCE_LABEL, TIMING_LABEL, cn, formatDateTime } from "@/lib/format";
 import { QuestionsEditor } from "./QuestionsEditor";
 import { SettingsForm } from "./SettingsForm";
 
@@ -431,33 +432,16 @@ function PreviewDialog({ surveyId, onClose }: { surveyId: string; onClose: () =>
       open
       onClose={onClose}
       title="Participant preview"
-      description="The questionnaire exactly as participants receive it."
+      description="Try the questionnaire as a participant would. Nothing is submitted or recorded."
       size="lg"
     >
       {preview.isPending && <Spinner />}
       {preview.isError && <ErrorState error={preview.error} />}
       {doc && (
-        <ol className="space-y-4">
-          {doc.questions.map((q, i) => (
-            <li key={q.id} className="rounded-xl border border-mist-200 p-4">
-              <p className="text-xs text-ink-500">
-                {i + 1}. {QUESTION_TYPE_LABEL[q.question_type]} · {q.is_required ? "Required" : "Optional"}
-              </p>
-              <p className="mt-1 font-medium">{q.prompt}</p>
-              {q.help_text && <p className="text-sm text-ink-500">{q.help_text}</p>}
-              {q.options.length > 0 && (
-                <ul className="mt-2 list-disc pl-5 text-sm">
-                  {q.options.map((o) => (
-                    <li key={o.id}>{o.label}</li>
-                  ))}
-                </ul>
-              )}
-              {q.question_type === "RATING" && <p className="mt-2 text-sm">Scale 1–5</p>}
-            </li>
-          ))}
-          {doc.questions.length === 0 && <p className="text-sm text-ink-500">No questions yet.</p>}
-          {doc.methodology_note && <p className="text-xs text-ink-500">{doc.methodology_note}</p>}
-        </ol>
+        <>
+          <PreviewQuestionnaire questions={doc.questions} />
+          {doc.methodology_note && <p className="mt-3 text-xs text-ink-500">{doc.methodology_note}</p>}
+        </>
       )}
     </Dialog>
   );
@@ -495,7 +479,7 @@ function CoverSection({ survey }: { survey: CreatorSurvey }) {
     <div className="grid gap-6 lg:grid-cols-2">
       <div>
         <p className="mb-2 text-sm font-medium">Current cover</p>
-        <SurveyCover cover={survey.cover} className="h-48 rounded-2xl" />
+        <SurveyCover seed={survey.id} cover={survey.cover} className="h-48 rounded-2xl" />
         {!survey.cover && (
           <p className="mt-2 text-xs text-ink-500">No cover: participants see the gradient card.</p>
         )}

@@ -77,7 +77,7 @@ export function Carousel<T>({
   const next = count > 2 ? items[(index + 1) % count] : count === 2 ? items[(index + 1) % count] : undefined;
   const current = items[index];
   const arrow =
-    "flex size-11 shrink-0 items-center justify-center rounded-full border border-white/40 bg-forest-950/60 text-white backdrop-blur transition hover:border-leaf-300 hover:bg-forest-800 disabled:opacity-40";
+    "flex size-10 shrink-0 items-center md:size-11 justify-center rounded-full border border-white/40 bg-forest-950/60 text-white backdrop-blur transition hover:border-leaf-300 hover:bg-forest-800 disabled:opacity-40";
 
   return (
     // Arrow keys while focus is inside the carousel (APG carousel pattern); buttons remain the primary controls.
@@ -100,7 +100,7 @@ export function Carousel<T>({
       >
         <button
           type="button"
-          className={cn(arrow, "absolute left-1 z-20 md:static")}
+          className={cn(arrow, "absolute top-[5.5rem] left-1.5 z-20 sm:top-[6.5rem] md:static")}
           onClick={() => go(index - 1)}
           disabled={count < 2}
           aria-label="Previous survey"
@@ -125,7 +125,7 @@ export function Carousel<T>({
             role="group"
             aria-roledescription="slide"
             aria-label={`Survey ${index + 1} of ${count}`}
-            className="w-full max-w-[25rem] min-w-0 px-12 sm:px-0"
+            className="w-full max-w-[25rem] min-w-0"
           >
             {renderActive(current)}
           </div>
@@ -145,7 +145,7 @@ export function Carousel<T>({
 
         <button
           type="button"
-          className={cn(arrow, "absolute right-1 z-20 md:static")}
+          className={cn(arrow, "absolute top-[5.5rem] right-1.5 z-20 sm:top-[6.5rem] md:static")}
           onClick={() => go(index + 1)}
           disabled={count < 2}
           aria-label="Next survey"

@@ -31,6 +31,18 @@ def _gradient_png() -> bytes:
     for x in range(width):
         t = x / width
         draw.line([(x, 0), (x, height)], fill=(int(8 + 20 * t), int(60 + 70 * t), int(40 + 30 * t)))
+    # Soft discs and a campus skyline, so the demo cover is recognisably an image, not a flat fill.
+    layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(layer)
+    for cx, cy, r, alpha in ((260, 190, 170, 46), (980, 150, 120, 38), (640, 330, 260, 24)):
+        ld.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(190, 255, 190, alpha))
+    for i, (x0, w, h) in enumerate(((60, 150, 250), (230, 110, 330), (360, 200, 210), (580, 130, 380),
+                                    (730, 180, 270), (930, 120, 340), (1070, 150, 230))):
+        ld.rectangle((x0, height - h, x0 + w, height), fill=(6, 30, 18, 200 - i * 8))
+        for wy in range(height - h + 24, height - 20, 46):
+            for wx in range(x0 + 16, x0 + w - 16, 34):
+                ld.rectangle((wx, wy, wx + 14, wy + 22), fill=(255, 236, 160, 120))
+    image = Image.alpha_composite(image.convert("RGBA"), layer).convert("RGB")
     out = io.BytesIO()
     image.save(out, "PNG")
     return out.getvalue()
