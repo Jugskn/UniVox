@@ -25,6 +25,8 @@ class Actions:
     ACCOUNT_WITHDRAWN = "account.withdrawn"
     ADMIN_GRANTED = "role.administrator_granted"
     ADMIN_REVOKED = "role.administrator_revoked"
+    ADMIN_PROVISIONED = "role.administrator_provisioned"
+    ADMIN_PASSWORD_RESET = "account.administrator_password_reset"  # noqa: S105
     COLLEGE_CREATED = "college.created"
     COLLEGE_UPDATED = "college.updated"
     COLLEGE_DELETED = "college.deleted"

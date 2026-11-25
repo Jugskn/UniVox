@@ -23,7 +23,7 @@ from apps.common.permissions import IsVerifiedUser
 from apps.memberships.eligibility import link_user_to_record
 
 from . import mailer, otp
-from .emails import normalize_email
+from .emails import is_institutional_email, normalize_email
 from .models import OTPPurpose, User
 from .serializers import (
     CsrfSerializer,
@@ -186,7 +186,12 @@ class LoginView(AnonymousAuthView):
         user = authenticate(
             request._request, username=email, password=serializer.validated_data["password"]
         )
-        if user is None or not user.is_verified or not user.is_active:
+        # Only an assigned administrator may sign in without an institutional address (D-047).
+        # Every other account is institutional by construction; this is defence in depth.
+        outside_domain = user is not None and not (
+            is_institutional_email(user.email) or user.is_administrator
+        )
+        if user is None or outside_domain or not user.is_verified or not user.is_active:
             record_event(
                 Actions.LOGIN_FAILED,
                 request=request,

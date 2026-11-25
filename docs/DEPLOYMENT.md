@@ -130,6 +130,11 @@ in process variables, and clear them afterwards:
 3. Import real membership records through the admin UI (CSV import). **Never use real membership
    records for testing**; use synthetic ones until acceptance is done.
 
+### 4.6a Independent administrator (no institutional email)
+Same container pattern as 4.6, but no registration is needed: the command prompts for the password (hidden,
+twice) and creates a verified administrator directly (D-047). Exact steps and the reset command are in
+`docs/OWNER_DEPLOYMENT_CHECKLIST.md` section 9a.
+
 ### 4.7 Optional: GENES
 Add `GEMINI_API_KEY` in Render. Free-tier Google may use prompts to improve products (D-040), the UI
 already warns creators not to enter personal data, and per-creator throttling is 10/hour. No live call is

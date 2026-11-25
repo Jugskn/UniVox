@@ -43,7 +43,10 @@ export function LoginPage() {
   });
 
   return (
-    <AuthLayout title="Sign in" subtitle="Use your @cmu.edu.ph university account.">
+    <AuthLayout
+      title="Sign in"
+      subtitle="Use your @cmu.edu.ph university account, or your administrator account."
+    >
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {rootError && (
           <Alert dark tone="error" live>

@@ -70,6 +70,27 @@ Hygiene audit already done at this commit, without printing values: `.env` is un
 2. Register your `@cmu.edu.ph` address on the site (OTP by email). **No circular dependency in code:** registration needs only the institutional domain and OTP, not a membership record or an administrator; the administrator role is then granted from your PC (`docs/DEPLOYMENT.md` 4.6, `grant_administrator`) against Neon, audited. A fresh database therefore initialises securely; the only external dependency is working email (B1). Do not open registration to others before this and the checklist below are done.
 3. Import **synthetic** membership records for testing; real records only after acceptance.
 
+## 9a. Independent administrator `univox.platform@gmail.com` (D-047)
+Do this only after the commit containing `provision_administrator` has passed CI and been released (section 9 step 1), so Render serves the new login rule. No registration or OTP is involved; the Gmail inbox is never used by the system.
+1. PowerShell, from the repo. Secrets live only in process variables; the local `.env` and local database are not touched (`--no-deps` starts no local services). `docker compose run` gives you a terminal, so the password prompt is hidden:
+   ```powershell
+   cd D:\Development\UniVox
+   $env:NEON_URL = Read-Host "Neon direct URL"
+   $env:PROD_OTP_KEY = Read-Host "UNIVOX_OTP_HASH_KEY"
+   docker compose run --rm --no-deps -e DATABASE_URL=$env:NEON_URL -e UNIVOX_OTP_HASH_KEY=$env:PROD_OTP_KEY api python manage.py provision_administrator univox.platform@gmail.com --reason "Independent platform administrator"
+   Remove-Item Env:NEON_URL, Env:PROD_OTP_KEY
+   ```
+   Type a long, unique password twice when asked (nothing is echoed). Expect `Provisioned administrator univox.platform@gmail.com.` Running it again prints `Already provisioned; nothing changed.` and never changes the password.
+2. Verify on the live site: sign in at `/login` with that address; you land on `/admin`. Registering that address, or any non-`@cmu.edu.ph` address, on `/register` must still be refused.
+3. **Password reset (forgotten or rotated):** same command plus `--reset-password`; it asks for the new password twice, ends all of that account's sessions, and is audited:
+   ```powershell
+   $env:NEON_URL = Read-Host "Neon direct URL"
+   $env:PROD_OTP_KEY = Read-Host "UNIVOX_OTP_HASH_KEY"
+   docker compose run --rm --no-deps -e DATABASE_URL=$env:NEON_URL -e UNIVOX_OTP_HASH_KEY=$env:PROD_OTP_KEY api python manage.py provision_administrator univox.platform@gmail.com --reason "Password rotation" --reset-password
+   Remove-Item Env:NEON_URL, Env:PROD_OTP_KEY
+   ```
+4. Store the password in a password manager. Do not put it in GitHub, Render, `.env` or chat. "Forgot password?" on the site does not work for this account by design.
+
 ## 10. Post-deployment test sequence (run in this order; stop at the first failure)
 1. `/api/v1/health/live` on Render and on Pages return the same `release` = deployed SHA.
 2. `/api/v1/health/ready` (database up, redis up). Render deploy shows "Live" (probe passes).

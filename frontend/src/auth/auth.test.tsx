@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LoginPage } from "@/features/account/LoginPage";
-import { participant } from "@/test/fixtures";
+import { admin, participant } from "@/test/fixtures";
 import { apiError, mockFetch, renderApp } from "@/test/utils";
 import { useAuth } from "./AuthProvider";
 import { RequireAuth } from "./guards";
@@ -59,6 +59,21 @@ describe("authentication", () => {
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/my-responses"));
     expect(calls.some((c) => c.path === "/api/v1/auth/csrf")).toBe(true);
+  });
+
+  it("lets an independent administrator sign in with a non-institutional email and lands on /admin", async () => {
+    const independent = { ...admin, email: "univox.platform@gmail.com" };
+    mockFetch({
+      "GET /api/v1/auth/me": apiError(401, "not_authenticated"),
+      "POST /api/v1/auth/login": { body: independent },
+      "GET /api/v1/auth/csrf": { body: { csrf_token: "new" } },
+    });
+    const { router } = renderApp(<LoginPage />, { route: "/login", path: "/login" });
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText(/University email/), "univox.platform@gmail.com");
+    await user.type(screen.getByLabelText(/Password/), "correct-horse-battery");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin"));
   });
 
   it("redirects visitors from protected routes to login with the return path", async () => {
