@@ -102,4 +102,4 @@ deploys that SHA to Render (deploy hook `ref`) and to Cloudflare Pages (built fr
 off and Pages has no Git integration. `.github/workflows/maintenance.yml` is a separate hourly GitHub-hosted schedule
 (the self-hosted runner may be offline). Both stay inert until the repository, secrets and variables exist
 (`docs/DEPLOYMENT.md` 4.1 and 4.5). The deploy check step fails on missing Redis, local cover storage, a non-TLS
-database URL, a non-Brevo email backend or unlocked client-IP trust.
+database URL, a non-Mailjet email backend or unlocked client-IP trust.

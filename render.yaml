@@ -50,11 +50,13 @@ services:
         sync: false
       - key: UNIVOX_MAINTENANCE_TOKEN
         sync: false
-      - key: EMAIL_BACKEND # Render Free blocks SMTP; Brevo HTTPS API instead (D-046)
-        value: apps.common.brevo_email.BrevoEmailBackend
-      - key: BREVO_API_KEY
+      - key: EMAIL_BACKEND # Render Free blocks SMTP; Mailjet HTTPS API instead (D-046)
+        value: apps.common.mailjet_email.MailjetEmailBackend
+      - key: MAILJET_API_KEY
         sync: false
-      - key: DEFAULT_FROM_EMAIL # a Brevo-verified sender, e.g. UniVox <no-reply@your-domain>
+      - key: MAILJET_SECRET_KEY
+        sync: false
+      - key: DEFAULT_FROM_EMAIL # a Mailjet-verified sender, e.g. UniVox <sender@gmail.com>
         sync: false
       - key: GEMINI_API_KEY # optional: empty = GENES reports "unavailable"
         sync: false

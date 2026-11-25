@@ -223,11 +223,12 @@ UNIVOX_MAX_REQUEST_BYTES = env_int("UNIVOX_MAX_REQUEST_BYTES", 2 * 1024 * 1024 +
 DATA_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
 
-# --- Email (file-based mock in development; Brevo HTTPS API in production, D-046) ---
-# Render Free blocks outbound SMTP, so production uses apps.common.brevo_email.BrevoEmailBackend.
+# --- Email (file-based mock in development; Mailjet HTTPS API in production, D-046) ---
+# Render Free blocks outbound SMTP: production uses apps.common.mailjet_email.MailjetEmailBackend.
 EMAIL_BACKEND = env("EMAIL_BACKEND", "django.core.mail.backends.filebased.EmailBackend")
-BREVO_API_KEY = env("BREVO_API_KEY")
-BREVO_API_URL = env("BREVO_API_URL", "https://api.brevo.com/v3/smtp/email")
+MAILJET_API_KEY = env("MAILJET_API_KEY")
+MAILJET_SECRET_KEY = env("MAILJET_SECRET_KEY")
+MAILJET_API_URL = env("MAILJET_API_URL", "https://api.mailjet.com/v3.1/send")
 EMAIL_TIMEOUT = env_int("EMAIL_TIMEOUT", 10)
 EMAIL_FILE_PATH = env("EMAIL_FILE_PATH", str(BASE_DIR / "var" / "mail"))
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "UniVox <no-reply@univox.invalid>")

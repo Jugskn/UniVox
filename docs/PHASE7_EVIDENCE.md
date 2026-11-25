@@ -75,7 +75,7 @@ Independent verification found two blockers; both fixed, plus related items.
 
 | Finding | Fix |
 |---|---|
-| Render Free blocks SMTP 25/465/587 | `apps.common.brevo_email.BrevoEmailBackend` (Brevo HTTPS API, stdlib, 10 s timeout, https-only, no redirects, key from env only, no secrets/addresses/content logged, neutral responses kept). Dev mock and mocked tests retained. Deploy checks `W004/W005`. |
+| Render Free blocks SMTP 25/465/587 | `apps.common.mailjet_email.MailjetEmailBackend` (Mailjet Send API v3.1, stdlib, Basic auth, 10 s timeout, https-only, no redirects, credentials from env only, HTTP and per-message status validated, no secrets/addresses/content logged, neutral responses kept). Dev mock and mocked tests retained. Deploy checks `W004/W005`. |
 | GitHub Free private: no environment reviewers | `deploy.yml` is `workflow_dispatch` with a full SHA: verifies checkout equals the SHA, SHA is on `main`, and a successful CI `push` run exists for exactly that SHA; deploys that SHA to Render (`&ref=`) and Pages; waits for `/health/live` `release` to equal it. No auto-deploy anywhere. Branch protection, also unavailable, is no longer relied on. |
 | Neon budget | Recomputed with stated assumptions (DEPLOYMENT.md section 7): hourly ~17 CU-h; the earlier 30 min figure was overstated (~75, correct ~33); always-on would be 180 > 100. |
 | IP spoofing via the Render host | `TrustedProxyClientIPMiddleware` + `PROXY_SECRET`; direct callers are keyed on the last (Render-appended) `X-Forwarded-For` entry; `UNIVOX_NUM_PROXIES=1`; deploy check `W006`. Assumption about Render's last entry flagged for deployed verification. |
@@ -84,13 +84,13 @@ Independent verification found two blockers; both fixed, plus related items.
 | Cloud migrations | Documented: run at container start against Neon direct URL; additive-only rule; cold-start note. |
 | Render health probe host | `RENDER_EXTERNAL_HOSTNAME` is added to allowed hosts; probe path stays `/health/live`. Unconfirmed until first deploy. |
 
-Targeted tests (no full backend or Playwright run, no live Brevo or Gemini call):
+Targeted tests (no full backend or Playwright run, no live Mailjet or Gemini call):
 `test_phase7_corrections` (14 new: request shape and timeout, 401/network/timeout/5xx failures carry no data, https-only and key
 required, OTP endpoint stays 202 and leaks nothing when delivery fails, proxy-IP middleware accept/forge/invalid cases, rotating forged
 headers keep one identity, deploy checks, release marker), `test_phase7_production`, `test_foundation`, `test_auth`, `test_security`:
 91 passed. Ruff clean, deploy check clean, OpenAPI valid. Frontend proxy tests: 7 passed. YAML of all workflows valid.
 
-Unresolved owner prerequisites: Brevo verified sender/domain (free-mail senders cannot be authenticated), account availability,
+Unresolved owner prerequisites: Mailjet application-integrated delivery (standalone delivery succeeded, landed in spam; accepted limitation), account availability,
 GitHub repo and provider accounts, and the deployed checks that are marked unproven (WebSocket through Pages, Render client-IP behaviour, health probe host).
 
 ## 8. Pre-deployment readiness audit (2026-11-25)
@@ -101,8 +101,18 @@ GitHub repo and provider accounts, and the deployed checks that are marked unpro
 | `deploy.yml` waited for the backend release marker through the Pages origin, which has no proxy on a first release | Waits on `vars.BACKEND_URL` (Render origin) directly; validated as an https origin. |
 | `.gitignore` lacked dump/backup patterns | Added `*.dump`, `*.pgdump`, `*.sql.gz`, `backups/`. |
 | Render deploy hook `ref` | Confirmed in Render's Deploy Hooks docs; a `ref` hook disables auto-deploy; 404 if the SHA is not in the linked repository (the repo must be connected to the service). |
-| Brevo free-mail sender | Unresolved, see `docs/OWNER_DEPLOYMENT_CHECKLIST.md` section 0. |
+| Brevo free-mail sender | Superseded by Mailjet (section 9). |
 | Admin bootstrap | No circular dependency: registration needs institutional domain + OTP only; role granted by `grant_administrator`. |
 | Git hygiene | No credential patterns in tracked files or history; `.env` untracked. |
 
 Targeted tests: 45 passed (corrections, production, foundation, security); ruff clean.
+
+## 9. Mailjet replaces Brevo (2026-11-25, D-046)
+
+Owner-verified: Mailjet Free account, verified dedicated Gmail sender, Send API v3.1 authenticated, real test email received at a CMU mailbox
+**in spam**, dashboard 200/day and 6,000/month. Standalone live delivery succeeded; **application-integrated delivery is unverified until
+deployment**. Gmail-sender spam placement is an accepted prototype limitation, not guaranteed inbox delivery. No domain or paid plan authorized.
+
+Changes: `mailjet_email.py` replaces `brevo_email.py`; settings `MAILJET_API_KEY`, `MAILJET_SECRET_KEY`, `MAILJET_API_URL`; checks `W004/W005`
+updated; env templates, `render.yaml`, `deploy_check.sh`, docs updated; spam/junk reminder added to the shared OTP screen (registration and
+recovery). No live call was made and no credential was read.

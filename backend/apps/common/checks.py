@@ -3,23 +3,27 @@
 from django.conf import settings
 from django.core.checks import Tags, Warning, register
 
-BREVO = "apps.common.brevo_email.BrevoEmailBackend"
+MAILJET = "apps.common.mailjet_email.MailjetEmailBackend"
 
 
 @register(Tags.security, deploy=True)
 def production_email_configured(app_configs=None, **kwargs):
-    if settings.EMAIL_BACKEND != BREVO:
+    if settings.EMAIL_BACKEND != MAILJET:
         return [
             Warning(
-                "EMAIL_BACKEND is not the Brevo API backend: OTP emails would not be delivered.",
-                hint=f"Set EMAIL_BACKEND={BREVO} (Render Free blocks SMTP; D-046).",
+                "EMAIL_BACKEND is not the Mailjet API backend: OTP emails would not be delivered.",
+                hint=f"Set EMAIL_BACKEND={MAILJET} (Render Free blocks SMTP; D-046).",
                 id="univox.W004",
             )
         ]
-    if not settings.BREVO_API_KEY or not settings.BREVO_API_URL.startswith("https://"):
+    if (
+        not settings.MAILJET_API_KEY
+        or not settings.MAILJET_SECRET_KEY
+        or not settings.MAILJET_API_URL.startswith("https://")
+    ):
         return [
             Warning(
-                "BREVO_API_KEY is missing or BREVO_API_URL is not HTTPS.",
+                "MAILJET_API_KEY/MAILJET_SECRET_KEY is missing or MAILJET_API_URL is not HTTPS.",
                 id="univox.W005",
             )
         ]

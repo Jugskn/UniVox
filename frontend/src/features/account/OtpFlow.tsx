@@ -161,6 +161,9 @@ export function OtpFlow({
           <Alert dark tone="info">
             {sentNotice} <span className="font-semibold">{email}</span>. The code expires in 10 minutes.
           </Alert>
+          <p className="text-sm text-white/80">
+            Didn&apos;t receive your verification code? Please check your spam or junk folder.
+          </p>
           <Field dark label="6-digit code" error={fieldErrors.code} required>
             {({ id, describedBy, invalid }) => (
               <Input

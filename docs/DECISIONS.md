@@ -591,7 +591,7 @@ D-036 to D-039) while building the frontend. No business policy was changed.
 
 | ID | Decision | Needed before |
 |---|---|---|
-| D-020 | Production OTP email provider (free tier, no payment method). Brevo API, see D-046 | Deployment (code ready; verified sender needed) |
+| D-020 | Production OTP email provider (free tier, no payment method). Mailjet API, see D-046 | Deployment (code ready; verified sender needed) |
 | — | Final retention period for drafts cancelled by revocation (D-034) | Before such drafts may be cleaned up |
 | — | Reopening a closed survey and restoring a removed one (deferred since Phase 2) | Before either is built |
 
@@ -685,11 +685,16 @@ D-026, D-029 and D-030 are kept in their *History* lines.
   ~17 CU-hours/month for maintenance, ~47 with an example 4 h/day of use, against 100 CU-hours; an always-on Neon would use 180.
   The earlier 30-minute estimate (~75) was a miscalculation (~33 by the same method).
 
-## D-046 Production email through Brevo's HTTPS API - Approved by owner instruction (2026-11-25)
-- Render Free blocks outbound SMTP (ports 25, 465, 587), so the SMTP option is withdrawn. Production email uses Brevo's
-  transactional API (`apps.common.brevo_email.BrevoEmailBackend`, stdlib, no new dependency); the key lives only in
-  `BREVO_API_KEY`; 10 s timeout; https-only; redirects refused; no key/code/address/content in logs; neutral 202 unchanged.
-  Development keeps the file-based mock; tests mock the HTTP layer.
-- **Unresolved prerequisite:** Brevo cannot authenticate free-mail senders (Gmail and similar), so a sender or domain
-  the owner can verify is required for reliable delivery. See `docs/DEPLOYMENT.md` section 6. This keeps D-020 open until
-  a verified sender exists and a real delivery test has passed.
+## D-046 Production email through Mailjet's HTTPS API - Approved by owner instruction (2026-11-25; Mailjet replaces Brevo)
+- Render Free blocks outbound SMTP (ports 25, 465, 587), so SMTP is withdrawn. Production email uses the Mailjet Send API v3.1
+  (`https://api.mailjet.com/v3.1/send`; `apps.common.mailjet_email.MailjetEmailBackend`, stdlib, no new dependency). HTTP Basic
+  auth from backend-only `MAILJET_API_KEY` and `MAILJET_SECRET_KEY`; sender via `DEFAULT_FROM_EMAIL`. 10 s timeout; https-only;
+  redirects refused; both the HTTP status (200) and each per-message `Status == "success"` are validated; no credential,
+  code, address or content in logs; neutral 202 unchanged. Development keeps the file-based mock; tests mock the HTTP layer.
+- Brevo was replaced because it cannot authenticate free-mail senders and no domain purchase is authorized.
+- **Owner verification (2026-11-25):** Mailjet Free account created; dedicated Gmail sender verified; standalone Send API v3.1
+  call authenticated; a real test email reached the owner's CMU mailbox **in spam**; dashboard shows 200/day and 6,000/month.
+- **Accepted limitation:** a Gmail sender (no owned domain, so no own SPF/DKIM/DMARC alignment) can land in spam. This is an
+  accepted prototype limitation, not guaranteed inbox delivery. The verification screens tell users to check spam/junk.
+- **Unverified until deployment:** standalone Mailjet delivery succeeded, but application-integrated delivery (the Render
+  backend sending OTP mail through this backend class) has not been exercised. D-020 stays open until that test passes.

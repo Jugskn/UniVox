@@ -14,7 +14,7 @@ Browser ──HTTPS/WSS──> Cloudflare Pages  (static React build + Pages Fun
                        Render free web service  (Docker, Daphne ASGI: REST + WebSockets)
                           ├─> Neon PostgreSQL     (data, sessions, cover images)
                           └─> Render Key Value    (Channels layer, throttle cache)
-                          └─> Brevo HTTPS API     (OTP and recovery email; SMTP is blocked on Render Free)
+                          └─> Mailjet HTTPS API   (OTP and recovery email; SMTP is blocked on Render Free)
 GitHub Actions: CI (self-hosted)
 GitHub Actions: Deploy (owner clicks Run workflow with a SHA; verifies CI for that SHA; Render hook + Pages upload)
 GitHub Actions: Maintenance (GitHub-hosted, hourly) ─> POST /api/v1/maintenance/run/
@@ -34,7 +34,7 @@ WebSocket Origin check keep working unchanged. The frontend already uses relativ
 | Render web service (free) | **Outbound SMTP ports 25, 465 and 587 are blocked** ([changelog](https://render.com/changelog/free-web-services-will-no-longer-allow-outbound-traffic-to-smtp-ports)); 750 instance-hours/month per workspace; **spins down after 15 min without inbound traffic**, ~1 min cold start; WebSocket connect or HTTP wakes it. No cron jobs, no pre-deploy command, no shell. | First request after idle is slow; live WebSockets drop at spin-down and the client reconnects. Migrations run at container start (`scripts/start.sh`). Admin bootstrap runs from your PC (section 4.6). |
 | Render Key Value (free) | 25 MB, 50 connections, **no persistence**, data lost on restart/suspension. | Acceptable: it only holds throttle counters and in-flight notifications (D-022); never survey data. |
 | Neon (free) | 100 CU-hours per project per month, 1 GB storage per project, scale-to-zero after 5 min (fixed), direct connections capped (105 usable), no overage billing: at the cap compute suspends / writes fail. | Keep the DB mostly asleep (health probe `/live` never touches it; maintenance hourly). Covers are stored in this database, so 1 GB is shared by data and images (about 1.5 MiB max each). |
-| Brevo (free) | 300 emails/day, no credit card; transactional **HTTPS API** (`POST /v3/smtp/email`, `api-key` header). Free-mail addresses (Gmail, Yahoo) cannot be authenticated and Brevo replaces such senders or mail is rejected/spam-filtered ([help](https://help.brevo.com/hc/en-us/articles/17286219877778)). | Needs a verified sender; see section 6 for the unresolved prerequisite. |
+| Mailjet (free) | 200 emails/day, 6,000/month (owner-confirmed in dashboard, 2026-11-25); no card; transactional **HTTPS API** (`POST /v3.1/send`, HTTP Basic). A single verified Gmail sender works, but mail landed in **spam** in the owner's test. | Accepted prototype limitation; see section 6. |
 | GitHub Free, private repo | Actions minutes are limited (2,000/month); **environment required reviewers and branch protection are not available** ([docs](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)). | Deploy is a manual `workflow_dispatch` that verifies CI itself; CI stays on the self-hosted runner (no minutes); Maintenance and Deploy use GitHub-hosted runners (about 720 + a few minutes/month). |
 
 Not promised: uninterrupted real-time updates on the free tier (CLAUDE.md). While Render is
@@ -45,10 +45,10 @@ asleep nobody receives live updates; the first returning user wakes it.
 | Area | Change |
 |---|---|
 | Startup | `backend/scripts/start.sh`: `migrate --noinput`, then Daphne on `$PORT`. `Dockerfile` prod stage uses it. |
-| Settings | `BREVO_API_KEY/URL`, `EMAIL_TIMEOUT`, `UNIVOX_MAINTENANCE_TOKEN`, `UNIVOX_PROXY_SECRET`, `UNIVOX_DB_PRIVATE_NETWORK`; prod already enforces strong distinct secrets, explicit hosts, HTTPS redirect, HSTS, secure cookies. |
-| Deploy checks | Now **Warnings** (CI fails on them): local covers (`W001`), no Redis (`W002`), DB without TLS (`W003`), email backend not Brevo (`W004`/`W005`), client-IP trust not locked (`W006`). |
+| Settings | `MAILJET_API_KEY/MAILJET_SECRET_KEY/MAILJET_API_URL`, `EMAIL_TIMEOUT`, `UNIVOX_MAINTENANCE_TOKEN`, `UNIVOX_PROXY_SECRET`, `UNIVOX_DB_PRIVATE_NETWORK`; prod already enforces strong distinct secrets, explicit hosts, HTTPS redirect, HSTS, secure cookies. |
+| Deploy checks | Now **Warnings** (CI fails on them): local covers (`W001`), no Redis (`W002`), DB without TLS (`W003`), email backend not Mailjet (`W004`/`W005`), client-IP trust not locked (`W006`). |
 | Covers | `apps.surveys.db_storage.DatabaseStorage` (table `surveys_storedfile`) set via `UNIVOX_COVER_STORAGE_BACKEND`. Still served only through the access-checked API view. |
-| Email | `apps.common.brevo_email.BrevoEmailBackend` (stdlib HTTPS, 10 s timeout, no redirects, https-only). `mailer` swallows failures and logs only the exception class and status, so an outage returns the same neutral 202. Development keeps the file-based mock; tests use mocks. |
+| Email | `apps.common.mailjet_email.MailjetEmailBackend` (stdlib HTTPS, 10 s timeout, no redirects, https-only). `mailer` swallows failures and logs only the exception class and status, so an outage returns the same neutral 202. Development keeps the file-based mock; tests use mocks. |
 | Client IP | `TrustedProxyClientIPMiddleware` + proxy secret (section 5). |
 | Scheduling | `POST /api/v1/maintenance/run/` with `Authorization: Bearer <token>`; 404 for any failure, disabled when the token is unset, throttled. |
 | Frontend | `frontend/functions/` proxy (+ unit tests), `public/_redirects` (SPA), `public/_headers` (CSP, HSTS, nosniff, frame denial). |
@@ -80,7 +80,7 @@ asleep nobody receives live updates; the first returning user wakes it.
 3. Fill the prompted variables using `deploy/render.env.example`. Generate each secret separately:
    `python -c "import secrets; print(secrets.token_urlsafe(64))"` (six different values: Django secret,
    OTP key, participation key, respondent key, maintenance token, proxy secret). Store them in a password manager.
-   `BREVO_API_KEY` and `DEFAULT_FROM_EMAIL` come from section 6. Render must be allowed to read the private repo
+   `MAILJET_API_KEY`, `MAILJET_SECRET_KEY` and `DEFAULT_FROM_EMAIL` come from section 6. Render must be allowed to read the private repo
    (Render's GitHub app, selected repository only).
 4. `DJANGO_ALLOWED_HOSTS` = the `*.onrender.com` host only. `CSRF_TRUSTED_ORIGINS`, `CORS_ALLOWED_ORIGINS`,
    `UNIVOX_WEBSOCKET_ALLOWED_ORIGINS` = the Pages origin (you learn it in 4.4; edit and redeploy after).
@@ -156,33 +156,25 @@ made until you authorise it. Keep `GEMINI_MODEL=gemini-3.5-flash-lite` unless `g
 - **TLS to Neon:** `sslmode=require` (deploy check `W003`). Redis is on Render's private network (internal URL).
 - **CSP:** `default-src 'self'`, no external scripts/fonts; `wss:` allowed for live results.
 
-## 6. Email (D-020, D-046): Brevo transactional API
+## 6. Email (D-020, D-046): Mailjet transactional API
 
-Render Free blocks outbound SMTP on ports 25, 465 and 587, so SMTP providers (Gmail, Brevo SMTP) cannot work from
-Render. Production uses Brevo's HTTPS transactional API
-([reference](https://developers.brevo.com/reference/send-transac-email)); development and tests are unchanged
-(file-based mock; tests mock the HTTP layer; nothing real is sent from this repository).
+Render Free blocks outbound SMTP on ports 25, 465 and 587, so SMTP providers cannot work from Render. Production uses
+Mailjet's HTTPS Send API v3.1 ([reference](https://dev.mailjet.com/email/reference/send-emails/)); development and tests
+are unchanged (file-based mock; tests mock the HTTP layer; nothing real is sent from this repository).
 
-Backend behaviour: `EMAIL_BACKEND=apps.common.brevo_email.BrevoEmailBackend`, key only in `BREVO_API_KEY`, 10 s
-timeout (`EMAIL_TIMEOUT`), https-only endpoint, redirects never followed (the key cannot travel elsewhere), no key,
-code, recipient or content in any log or exception (only the exception class and HTTP status are logged), and the
-OTP/recovery endpoints still return the same neutral 202 on any failure. A new code can be requested after the 60 s cooldown.
+Backend behaviour: `EMAIL_BACKEND=apps.common.mailjet_email.MailjetEmailBackend`, credentials only in `MAILJET_API_KEY` and
+`MAILJET_SECRET_KEY` (HTTP Basic), 10 s timeout (`EMAIL_TIMEOUT`), https-only endpoint, redirects never followed, HTTP status
+and Mailjet's per-message `Status` both validated, no credential, code, recipient or content in any log or exception (only the
+exception class and HTTP status are logged), and the OTP/recovery endpoints still return the same neutral 202 on any failure.
+A new code can be requested after the 60 s cooldown. Registration and recovery code screens remind users to check spam/junk.
 
-**Unresolved account prerequisites (owner):**
-1. A Brevo free account (no card) and an API key (SMTP & API > API Keys). Confirm in your dashboard that the
-   free plan's 300/day transactional allowance is active; account approval can be required.
-2. **A verified sender.** Brevo states that free-mail domains (Gmail, Yahoo, Outlook) cannot be authenticated and
-   that such senders are replaced by a Brevo address or filtered/rejected, and it requires domain authentication
-   (SPF, DKIM, DMARC) for reliable delivery to Gmail, Yahoo and Microsoft recipients
-   ([help](https://help.brevo.com/hc/en-us/articles/17286219877778),
-   [help](https://help.brevo.com/hc/en-us/articles/14925263522578)). So reliable OTP delivery realistically needs a
-   **domain you control** (domains cost money; a no-cost route is not confirmed). I could not confirm from the
-   documentation whether a single verified Gmail sender can send through the API at all, or whether it is silently
-   replaced by a Brevo address. Do not buy anything on my say-so: decide whether to (a) use a domain the university
-   or the course already controls, (b) accept Brevo's replacement sender and test deliverability, or (c) buy a domain.
-3. Brevo's sandbox header can validate a request without sending; I did not use it (no live calls were made).
-4. Test with synthetic addresses and a real mailbox you own **before** any student uses the system, including the
-   institutional domain's spam handling.
+**Status:** the owner verified (2026-11-25) a Mailjet Free account, a verified dedicated Gmail sender, standalone Send API v3.1
+authentication and a real delivery to a CMU mailbox (in spam). Application-integrated delivery is **unverified until deployment**.
+Gmail-sender spam placement is an accepted prototype limitation, not a guaranteed-inbox solution; no domain purchase is authorized.
+
+**Owner steps:** set `MAILJET_API_KEY`, `MAILJET_SECRET_KEY` and `DEFAULT_FROM_EMAIL` (the verified sender, e.g.
+`UniVox <sender@gmail.com>`) in Render; after deploy, register once with your own institutional address and confirm the
+code arrives (inbox or spam) before any student uses the system.
 
 ## 7. Scheduling, retention and Neon compute budget (D-045)
 
@@ -248,7 +240,7 @@ from your PC. Actions minutes: ~720/month for Maintenance of the 2,000 free priv
 
 1. Cold starts (~1 min) and dropped live connections at spin-down. 2. Pages Functions 100k requests/day.
 3. Neon 100 CU-h and 1 GB shared by data and covers. 4. Key Value is volatile by design.
-5. Free-tier terms can change; re-check before the defence. 6. Brevo's 300/day cap and the sender-verification prerequisite (section 6).
+5. Free-tier terms can change; re-check before the defence. 6. Mailjet's 200/day cap and Gmail-sender spam placement (section 6).
 7. Client-IP trust depends on Render appending the peer to `X-Forwarded-For` (verify, section 5). 8. The Pages WebSocket pass-through is standard Workers
 behaviour but is **unproven for this app until the post-deploy test in section 10 passes**.
 If WebSockets through Pages fail, report it: the fallback is `VITE_API_ORIGIN` pointed at Render for the
@@ -270,7 +262,7 @@ Use only **synthetic** membership records and accounts. Tick, date and note each
 - [ ] Cookies in the browser: `univox_session` HttpOnly+Secure, host = Pages origin.
 
 **B. Accounts**
-- [ ] Register with institutional email; OTP email arrives through Brevo (inbox, not spam; sender shown as verified); wrong/expired/reused code rejected; resend cooldown.
+- [ ] Register with institutional email; OTP email arrives through Mailjet (may land in spam: accepted; the screen says to check spam/junk); wrong/expired/reused code rejected; resend cooldown.
 - [ ] Non-institutional email rejected. Login, logout, session expiry. Password recovery end to end.
 - [ ] OTP brute-force and login throttling return 429.
 

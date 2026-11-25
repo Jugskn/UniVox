@@ -8,13 +8,9 @@ enter a payment method. Details and rationale: `docs/DEPLOYMENT.md`. Never paste
 
 | # | Blocker | Why it blocks | What to do |
 |---|---|---|---|
-| B1 | **No verified Brevo sender.** Brevo's help states a free-mail address (gmail.com, yahoo.com) cannot be authenticated, and unauthenticated free-mail senders are replaced/filtered. Brevo's guidance is to use a domain you own. No official page found that lets a lone Gmail sender be authenticated. | Without OTP email nobody (including the first administrator) can register. | Decide: (a) obtain a domain you control (a school/org address on a domain whose DNS someone can edit, or a purchased domain, which is a paid decision for you); or (b) test Brevo's single-sender flow with your address once, accepting that mail may be replaced or land in spam; or (c) approve a provider switch (alternatives below). Do not rely on (b) for students. |
+| B1 | ~~Email sender~~ **Resolved (2026-11-25):** Mailjet Free, verified Gmail sender, standalone delivery succeeded (landed in spam, accepted limitation). Application-integrated delivery is unverified until deployment. | OTP email. | Set the Mailjet variables in Render (section 6). |
 | B2 | Private GitHub repository, push approval. | CI and deploy run there. | Section 1. |
 | B3 | A mailbox on `@cmu.edu.ph` for the first administrator (the app only registers institutional addresses; no membership record is needed for the administrator). | Registration needs the OTP sent to that mailbox. | Use your own institutional address. |
-
-**Email alternatives (not adopted; owner approval needed; unverified claims marked):**
-1. **Mailjet** (HTTPS Send API v3.1). Official docs: a single sender address can be validated by clicking an activation email, no domain needed, and the signup address is auto-validated; Mailjet itself warns freemail senders raise the spam risk. Free-plan numbers were not confirmed on the official page I could read (check the pricing page). Needs a new backend class (about 60 lines, same shape as `brevo_email.py`).
-2. **Resend**: not viable without a domain. Official docs: `onboarding@resend.dev` only delivers to your own account address; any other recipient needs a verified domain.
 
 ## 1. GitHub (about 20 min)
 1. Create a **private** repository `UniVox`. Add the self-hosted runner (Settings > Actions > Runners). Expect: runner "Idle".
@@ -44,7 +40,7 @@ Run it **once per secret** (all different): `DJANGO_SECRET_KEY`, `UNIVOX_OTP_HAS
 | `UNIVOX_PROXY_SECRET` | secret from section 2 (same as Pages `PROXY_SECRET`) |
 | `DJANGO_SECRET_KEY`, `UNIVOX_OTP_HASH_KEY`, `UNIVOX_PARTICIPATION_GUARD_KEY`, `UNIVOX_RESPONDENT_KEY_SECRET` | section 2, all different |
 | `UNIVOX_MAINTENANCE_TOKEN` | section 2 (same as GitHub `MAINTENANCE_TOKEN`) |
-| `BREVO_API_KEY`, `DEFAULT_FROM_EMAIL` | section 6 (blocker B1) |
+| `MAILJET_API_KEY`, `MAILJET_SECRET_KEY`, `DEFAULT_FROM_EMAIL` | section 6 |
 | `UNIVOX_INSTITUTIONAL_EMAIL_DOMAIN` | `cmu.edu.ph` |
 | `GEMINI_API_KEY` | leave empty (GENES then reports unavailable; enabling is a separate owner decision) |
 Preset by the blueprint: `DJANGO_SETTINGS_MODULE`, `REDIS_URL` (from the Key Value), `UNIVOX_NUM_PROXIES=1`, `DJANGO_DB_CONN_MAX_AGE=0`, cover backend, `EMAIL_BACKEND`.
@@ -58,8 +54,8 @@ Preset by the blueprint: `DJANGO_SETTINGS_MODULE`, `REDIS_URL` (from the Key Val
 4. First upload from your PC (see `docs/DEPLOYMENT.md` 4.4) or let the workflow do it. Expect: `https://univox.pages.dev` shows the app; `https://univox.pages.dev/api/v1/health/live` returns the same JSON as Render (proves proxy and secret wiring). Limit: 100,000 Function requests/day.
 5. Return to Render and set the three origin variables to the Pages origin; redeploy.
 
-## 6. Brevo (email), only after B1 is decided
-Free account, API key (SMTP & API > API Keys), verified sender/domain, then `BREVO_API_KEY` and `DEFAULT_FROM_EMAIL` in Render. Free: 300 emails/day. Expect: Senders & Domains shows the sender "Verified/Authenticated". Do not send to real students until a delivery test to your own inbox lands in the inbox (not spam).
+## 6. Mailjet (email)
+Free account (done), API key and secret key (Account settings > REST API > API key management), verified sender (done). In Render set `MAILJET_API_KEY`, `MAILJET_SECRET_KEY` and `DEFAULT_FROM_EMAIL` (the verified sender). Free: 200 emails/day, 6,000/month. Expect: after deploy, registering with your own institutional address delivers a code (likely in spam; the screen says to check spam/junk). Application-integrated delivery is unverified until then.
 
 ## 7. GitHub secrets and variables
 Secrets: `RENDER_DEPLOY_HOOK_URL`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `MAINTENANCE_TOKEN`.
@@ -89,4 +85,4 @@ Hygiene audit already done at this commit, without printing values: `.env` is un
 Do not claim any item passed until it has been run on the deployed site.
 
 ## 11. Free-tier limits to remember
-Render sleeps after 15 min (first request slow; WebSockets drop and reconnect); 750 h/month. Neon 100 CU-h and 1 GB. Pages Functions 100,000 requests/day. Brevo 300 emails/day. GitHub Free private: 2,000 Actions minutes, no required reviewers. Live results are best-effort, not guaranteed uninterrupted.
+Render sleeps after 15 min (first request slow; WebSockets drop and reconnect); 750 h/month. Neon 100 CU-h and 1 GB. Pages Functions 100,000 requests/day. Mailjet 200 emails/day (6,000/month). GitHub Free private: 2,000 Actions minutes, no required reviewers. Live results are best-effort, not guaranteed uninterrupted.
