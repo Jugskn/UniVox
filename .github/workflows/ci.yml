@@ -22,11 +22,11 @@ concurrency:
 jobs:
   backend:
     name: Backend lint, tests and checks
-    runs-on: [self-hosted]
+    runs-on: [self-hosted, Windows, X64]
     timeout-minutes: 30
     env:
       COMPOSE_PROJECT_NAME: univox-ci-${{ github.run_id }}
-      COMPOSE_FILE: docker-compose.yml${{ runner.os == 'Windows' && ';' || ':' }}docker-compose.ci.yml
+      COMPOSE_FILE: "docker-compose.yml;docker-compose.ci.yml"
       UNIVOX_IMAGE_TAG: ci-${{ github.run_id }}
       # CI-only placeholders; real secrets never appear in CI for Phase 1.
       POSTGRES_PASSWORD: ci-only-db-password
@@ -78,7 +78,7 @@ jobs:
 
   frontend:
     name: Frontend lint, types, tests, build and audit
-    runs-on: [self-hosted]
+    runs-on: [self-hosted, Windows, X64]
     timeout-minutes: 20
     steps:
       - name: Check out
