@@ -542,8 +542,40 @@ def _url_names(patterns, prefix="") -> set[str]:
     return names
 
 
+# Token-authorised routes: not role-based (no session auth, AllowAny + bearer secret), so the
+# 401/403 matrix does not apply. Every role without the token gets the same 404 (existence is
+# hidden); only the bearer token grants access, regardless of the caller's session/role.
+TOKEN_ENDPOINTS = {"maintenance-run": ("post", "/api/v1/maintenance/run/")}
+MAINTENANCE_TOKEN = "m" * 40
+
+
+@pytest.mark.parametrize("role", ROLES)
+@pytest.mark.parametrize("name", TOKEN_ENDPOINTS)
+def test_token_endpoint_denies_every_role_without_valid_token(name, role, actors, settings):
+    settings.UNIVOX_MAINTENANCE_TOKEN = MAINTENANCE_TOKEN
+    clients, _ = actors
+    method, path = TOKEN_ENDPOINTS[name]
+    call = getattr(clients[role], method)
+    assert call(path).status_code == 404  # no token
+    assert call(path, HTTP_AUTHORIZATION="Bearer wrong").status_code == 404
+    assert call(path, HTTP_AUTHORIZATION=f"Basic {MAINTENANCE_TOKEN}").status_code == 404
+    settings.UNIVOX_MAINTENANCE_TOKEN = ""  # endpoint disabled: even the "right" token is denied
+    assert call(path, HTTP_AUTHORIZATION=f"Bearer {MAINTENANCE_TOKEN}").status_code == 404
+
+
+@pytest.mark.parametrize("name", TOKEN_ENDPOINTS)
+def test_token_endpoint_allows_valid_token_for_anonymous_caller(name, actors, settings):
+    settings.UNIVOX_MAINTENANCE_TOKEN = MAINTENANCE_TOKEN
+    clients, _ = actors
+    method, path = TOKEN_ENDPOINTS[name]
+    response = getattr(clients["anonymous"], method)(
+        path, HTTP_AUTHORIZATION=f"Bearer {MAINTENANCE_TOKEN}"
+    )
+    assert response.status_code == 200
+
+
 def test_matrix_covers_every_api_route():
     routed = _url_names(get_resolver().url_patterns)
-    covered = {endpoint.name for endpoint in ENDPOINTS}
+    covered = {endpoint.name for endpoint in ENDPOINTS} | set(TOKEN_ENDPOINTS)
     assert routed - covered == set(), "API routes missing from the permission matrix"
     assert covered - routed == set(), "matrix rows for routes that do not exist"

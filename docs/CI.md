@@ -6,8 +6,9 @@ the frontend checks in Docker on a
 steps**. A green run will be the required gate for production deploys (D-004); the
 provider-specific gating is designed in Phase 7.
 
-> **Status:** not active. It runs only after the owner approves creating a GitHub
-> repository and registering a runner. Neither exists yet.
+> **Status:** active. The private repository exists, the Windows x64 self-hosted runner is
+> registered (`runs-on: [self-hosted, Windows, X64]`) and the job-level `COMPOSE_FILE` uses the
+> Windows `;` separator. Deployment has not been performed.
 
 ## What it checks
 
@@ -76,8 +77,8 @@ Remove-Item Env:COMPOSE_PROJECT_NAME, Env:COMPOSE_FILE, Env:UNIVOX_IMAGE_TAG
   environments.
 - **The runner is not always online.** Jobs queue until it is back; GitHub fails a job that
   waits too long for a runner (currently about 24 hours). Do not merge without a green run, even when the runner is offline.
-- Pin `actions/checkout` to a full commit SHA when the repository is created, for
-  supply-chain safety.
+- `actions/checkout` is pinned to the full commit SHA `11d5960a326750d5838078e36cf38b85af677262`
+  (tag `v4.4.0`, verified against github.com/actions/checkout). Bump it deliberately.
 
 ## Frontend job (Phase 4)
 

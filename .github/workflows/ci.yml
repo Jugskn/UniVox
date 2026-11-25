@@ -36,7 +36,7 @@ jobs:
       UNIVOX_RESPONDENT_KEY_SECRET: ci-only-respondent-key
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Repository hygiene (no secrets or local env files)
         run: docker run --rm -v "${{ github.workspace }}:/repo:ro" -w /repo python:3.13-slim python scripts/ci/check_repo_hygiene.py
@@ -82,7 +82,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Node runs in a container (like the backend), so the runner needs only Docker.
       # node_modules lives in an anonymous volume, never in the checkout.

@@ -13,7 +13,7 @@ enter a payment method. Details and rationale: `docs/DEPLOYMENT.md`. Never paste
 | B3 | A mailbox on `@cmu.edu.ph` for the first administrator (the app only registers institutional addresses; no membership record is needed for the administrator). | Registration needs the OTP sent to that mailbox. | Use your own institutional address. |
 
 ## 1. GitHub (about 20 min)
-1. Create a **private** repository `UniVox`. Add the self-hosted runner (Settings > Actions > Runners). Expect: runner "Idle".
+1. *(Done: repository created and pushed, Windows x64 runner online.)* Create a **private** repository `UniVox`. Add the self-hosted runner (Settings > Actions > Runners). Expect: runner "Idle".
 2. Tell the assistant to push (`git remote add origin ...; git push -u origin main`). Expect: CI starts and goes green on the runner (it must be online). Before the push the assistant should re-run the hygiene check (section 8).
 3. Free-tier note: no environment reviewers and no branch protection on private Free repos; the deploy workflow's own SHA/CI check is the gate. Keep write access to yourself. 2,000 Actions minutes/month.
 
