@@ -73,6 +73,7 @@ MIDDLEWARE = [
     "apps.common.middleware.TrustedProxyClientIPMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
+    "apps.common.middleware.LivenessProbeMiddleware",  # after CORS, before any host validation
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",

@@ -10,7 +10,9 @@
 # deploys automatically: Render auto-deploy is off and Pages has no Git integration.
 #
 # Secrets: RENDER_DEPLOY_HOOK_URL, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
-# Variables: PAGES_PROJECT (e.g. univox), PUBLIC_URL (e.g. https://univox.pages.dev)
+# Variables: PAGES_PROJECT (e.g. univox), PUBLIC_URL (e.g. https://univox.pages.dev),
+#            BACKEND_URL (e.g. https://univox-api.onrender.com; polled directly because the
+#            Pages proxy may not be deployed yet when the backend is released)
 name: Deploy
 
 on:
@@ -38,11 +40,13 @@ jobs:
       SHA: ${{ inputs.sha }}
       GH_TOKEN: ${{ github.token }}
       PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+      BACKEND_URL: ${{ vars.BACKEND_URL }}
     steps:
       - name: Validate the input
         run: |
           printf '%s' "$SHA" | grep -Eq '^[0-9a-f]{40}$' || { echo "sha must be 40 lowercase hex characters"; exit 1; }
           test -n "$PUBLIC_URL" || { echo "Set the PUBLIC_URL repository variable"; exit 1; }
+          printf '%s' "$BACKEND_URL" | grep -Eq '^https://[^/]+$' || { echo "Set the BACKEND_URL repository variable (https origin, no path)"; exit 1; }
 
       - name: Check out exactly that commit
         uses: actions/checkout@v4
@@ -69,7 +73,7 @@ jobs:
       - name: Wait until the running backend reports this commit
         run: |
           for i in $(seq 1 60); do
-            got=$(curl -fsS --max-time 30 "$PUBLIC_URL/api/v1/health/live" 2>/dev/null | jq -r '.release // empty' || true)
+            got=$(curl -fsS --max-time 30 "$BACKEND_URL/api/v1/health/live" 2>/dev/null | jq -r '.release // empty' || true)
             if [ "$got" = "$SHA" ]; then echo "Backend is running $SHA"; exit 0; fi
             sleep 15
           done

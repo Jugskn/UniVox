@@ -1,5 +1,6 @@
 import hmac
 import ipaddress
+import os
 import re
 import uuid
 
@@ -18,6 +19,32 @@ class RequestIdMiddleware:
         response = self.get_response(request)
         response["X-Request-ID"] = request.request_id
         return response
+
+
+class LivenessProbeMiddleware:
+    """Answer GET/HEAD /api/v1/health/live before host validation.
+
+    Render's platform probe may send a Host such as `localhost:<port>`, which ALLOWED_HOSTS
+    rightly rejects; a failed probe would fail every deploy. The answer is static (no
+    database, no user data), so it is safe to serve for any Host. Everything else keeps the
+    normal host checks.
+    """
+
+    PATH = "/api/v1/health/live"
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if request.path == self.PATH and request.method in ("GET", "HEAD"):
+            from django.http import JsonResponse
+
+            body = {"status": "ok"}
+            release = os.environ.get("RENDER_GIT_COMMIT", "")
+            if release:
+                body["release"] = release
+            return JsonResponse(body)
+        return self.get_response(request)
 
 
 class RequestSizeLimitMiddleware:

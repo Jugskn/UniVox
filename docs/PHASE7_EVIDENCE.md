@@ -92,3 +92,17 @@ headers keep one identity, deploy checks, release marker), `test_phase7_producti
 
 Unresolved owner prerequisites: Brevo verified sender/domain (free-mail senders cannot be authenticated), account availability,
 GitHub repo and provider accounts, and the deployed checks that are marked unproven (WebSocket through Pages, Render client-IP behaviour, health probe host).
+
+## 8. Pre-deployment readiness audit (2026-11-25)
+
+| Finding | Action |
+|---|---|
+| Render's platform probe can send a `localhost:<port>` Host that `ALLOWED_HOSTS` rejects (community reports; not in official docs), which would fail every deploy | `LivenessProbeMiddleware` answers GET/HEAD `/api/v1/health/live` (static body, no DB) for any Host, after CORS; all other paths and methods keep host checks. Test added. |
+| `deploy.yml` waited for the backend release marker through the Pages origin, which has no proxy on a first release | Waits on `vars.BACKEND_URL` (Render origin) directly; validated as an https origin. |
+| `.gitignore` lacked dump/backup patterns | Added `*.dump`, `*.pgdump`, `*.sql.gz`, `backups/`. |
+| Render deploy hook `ref` | Confirmed in Render's Deploy Hooks docs; a `ref` hook disables auto-deploy; 404 if the SHA is not in the linked repository (the repo must be connected to the service). |
+| Brevo free-mail sender | Unresolved, see `docs/OWNER_DEPLOYMENT_CHECKLIST.md` section 0. |
+| Admin bootstrap | No circular dependency: registration needs institutional domain + OTP only; role granted by `grant_administrator`. |
+| Git hygiene | No credential patterns in tracked files or history; `.env` untracked. |
+
+Targeted tests: 45 passed (corrections, production, foundation, security); ruff clean.

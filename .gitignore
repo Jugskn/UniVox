@@ -50,3 +50,10 @@ Desktop.ini
 
 # --- Backend local runtime data (mail, media) ---
 backend/var/
+
+# --- Backups and database dumps (never commit) ---
+*.dump
+*.sql.gz
+backups/
+backup/
+*.pgdump

@@ -180,3 +180,11 @@ def test_liveness_reports_release_only_when_known(api_client, monkeypatch):
     assert api_client.get("/api/v1/health/live").json() == {"status": "ok", "release": "abc123"}
     monkeypatch.delenv("RENDER_GIT_COMMIT")
     assert api_client.get("/api/v1/health/live").json() == {"status": "ok"}
+
+
+def test_liveness_answers_for_any_host_but_other_paths_keep_host_checks(client, settings):
+    settings.ALLOWED_HOSTS = ["api.example.test"]
+    ok = client.get("/api/v1/health/live", HTTP_HOST="localhost:10000")
+    assert ok.status_code == 200 and ok.json()["status"] == "ok"
+    assert client.get("/api/v1/health/ready", HTTP_HOST="localhost:10000").status_code == 400
+    assert client.post("/api/v1/health/live", HTTP_HOST="localhost:10000").status_code == 400

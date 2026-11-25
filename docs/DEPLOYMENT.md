@@ -107,7 +107,7 @@ asleep nobody receives live updates; the first returning user wakes it.
 ### 4.5 GitHub secrets and variables
 Secrets: `RENDER_DEPLOY_HOOK_URL`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `MAINTENANCE_TOKEN`
 (same value as Render's `UNIVOX_MAINTENANCE_TOKEN`). Variables: `PAGES_PROJECT=univox`,
-`PUBLIC_URL=https://<project>.pages.dev`.
+`PUBLIC_URL=https://<project>.pages.dev`, `BACKEND_URL=https://<your-render-host>` (the workflow polls the backend directly, because the Pages proxy may not exist yet).
 
 **Releasing:** Actions > Deploy > Run workflow > paste the full 40-character SHA (`git rev-parse HEAD`) of a
 commit on `main` whose CI run is green. The workflow stops before deploying if it is not.
