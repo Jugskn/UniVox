@@ -6,9 +6,13 @@
  *   GET /auth/csrf when missing. A refusal for a CSRF reason is retried once with a fresh
  *   token (the server refused before doing anything, so that retry is safe).
  * - Nothing is retried automatically after the server may have acted.
+ * - Reads (GET) are abandoned after a bounded per-attempt timeout so a request hanging on a
+ *   waking backend can be retried (recovery.ts, D-048). Every outcome is reported to the
+ *   recovery tracker: transient (unreachable / edge 5xx) or reachable.
  * - A 401 notifies the auth layer, which clears protected state.
  */
-import { ApiError, NetworkError } from "./errors";
+import { ApiError, isTransient, NetworkError } from "./errors";
+import { attemptTimeout, noteReachable, noteTransientFailure } from "./recovery";
 
 const ORIGIN = ((import.meta.env.VITE_API_ORIGIN as string | undefined) ?? "").replace(/\/$/, "");
 export const API_BASE = `${ORIGIN}/api/v1`;
@@ -116,7 +120,26 @@ export async function api<T>(path: string, options: RequestOptions = {}, attempt
   }
   if (UNSAFE.has(method)) headers["X-CSRFToken"] = await csrfToken();
 
+  const started = Date.now();
+  // Reads get a per-attempt timeout; a state-changing request is never cut short, because
+  // the server may still act on it.
+  const controller = new AbortController();
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const callerSignal = options.signal;
+  const forwardAbort = () => controller.abort(callerSignal?.reason);
+  if (!UNSAFE.has(method)) {
+    timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, attemptTimeout(started));
+    if (callerSignal?.aborted) forwardAbort();
+    else callerSignal?.addEventListener("abort", forwardAbort, { once: true });
+  }
+  const signal = UNSAFE.has(method) ? callerSignal : controller.signal;
+
   let response: Response;
+  let payload: unknown;
   try {
     response = await fetch(buildUrl(path, options.query), {
       method,
@@ -124,21 +147,29 @@ export async function api<T>(path: string, options: RequestOptions = {}, attempt
       body,
       credentials: "include",
       cache: "no-store",
-      signal: options.signal,
+      signal,
     });
+    payload = await parse(response);
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    if (!timedOut && error instanceof DOMException && error.name === "AbortError") throw error;
+    noteTransientFailure(started);
     throw new NetworkError();
+  } finally {
+    if (timer) clearTimeout(timer);
+    callerSignal?.removeEventListener("abort", forwardAbort);
   }
 
-  const payload = await parse(response);
-  if (response.ok) return payload as T;
-
+  if (response.ok) {
+    noteReachable();
+    return payload as T;
+  }
   if (UNSAFE.has(method) && attempt === 0 && isCsrfRefusal(response.status, payload)) {
     await refreshCsrf();
     return api<T>(path, options, 1);
   }
   const error = toApiError(response.status, payload);
+  if (isTransient(error)) noteTransientFailure(started);
+  else noteReachable();
   if (response.status === 401 && onUnauthorized) onUnauthorized();
   throw error;
 }

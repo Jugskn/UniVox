@@ -140,6 +140,26 @@
   }
 }
 
+/* Carousel (desktop): the new main card slides in from the side it came from. */
+@keyframes carousel-enter-next {
+  from {
+    opacity: 0.4;
+    transform: translate3d(2rem, 0, 0);
+  }
+}
+@keyframes carousel-enter-prev {
+  from {
+    opacity: 0.4;
+    transform: translate3d(-2rem, 0, 0);
+  }
+}
+.carousel-enter-next {
+  animation: carousel-enter-next 280ms cubic-bezier(0.22, 0.8, 0.3, 1) both;
+}
+.carousel-enter-prev {
+  animation: carousel-enter-prev 280ms cubic-bezier(0.22, 0.8, 0.3, 1) both;
+}
+
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar {

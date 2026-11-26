@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { Carousel, nearestSlide } from "./Carousel";
+import { Carousel, nearestSlide, slideDistance } from "./Carousel";
 
 const items = [
   { id: "a", title: "Alpha" },
@@ -11,6 +11,7 @@ const items = [
   { id: "c", title: "Charlie" },
 ];
 
+const renderedActive = vi.fn();
 function Harness() {
   const [index, setIndex] = useState(0);
   return (
@@ -21,7 +22,10 @@ function Harness() {
       onIndexChange={setIndex}
       getKey={(i) => i.id}
       getTitle={(i) => i.title}
-      renderActive={(i) => <a href={`#${i.id}`}>Active {i.title}</a>}
+      renderActive={(i) => {
+        renderedActive();
+        return <a href={`#${i.id}`}>Active {i.title}</a>;
+      }}
       renderSide={(i) => <span>Side {i.title}</span>}
       renderPeek={(i) => <span>Peek {i.title}</span>}
     />
@@ -161,6 +165,40 @@ describe("Carousel on phones", () => {
     expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: "auto" }));
   });
 
+  const nextFrame = () => act(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
+
+  it("scales and fades each card continuously by its distance from the centre", async () => {
+    const { track } = setup();
+    const [first, second] = [...track.children] as HTMLElement[];
+    expect(first!.style.transform).toBe(""); // centred card: no transform at rest
+    expect(second!.style.transform).toBe("scale(0.95)");
+    expect(second!.style.transformOrigin).toBe("left center"); // keeps the 14 px peek
+    expect(second!.style.opacity).toBe("0.8");
+
+    track.scrollLeft = 177; // half-way through a drag: both cards in between
+    fireEvent.scroll(track);
+    await nextFrame();
+    expect(first!.style.transform).toBe("scale(0.975)");
+    expect(second!.style.transform).toBe("scale(0.975)");
+    expect(first!.style.transformOrigin).toBe("right center");
+  });
+
+  it("does not re-render the cards while the finger moves", async () => {
+    const { track } = setup();
+    const before = renderedActive.mock.calls.length;
+    for (const left of [20, 60, 120, 170]) {
+      track.scrollLeft = left;
+      fireEvent.scroll(track);
+      await nextFrame();
+    }
+    expect(renderedActive.mock.calls.length).toBe(before);
+  });
+
+  it("turns the scale and fade off under prefers-reduced-motion", () => {
+    const { track } = setup(true);
+    for (const el of track.children) expect((el as HTMLElement).style.transform).toBe("");
+  });
+
   it("tapping a card's link does not move the carousel", async () => {
     setup();
     await userEvent.click(screen.getByRole("link", { name: "Active Alpha" }));
@@ -193,6 +231,12 @@ describe("Carousel at desktop widths", () => {
 });
 
 describe("nearestSlide", () => {
+  it("measures distance from the centre in slides, capped at one", () => {
+    expect(slideDistance(195, 354, 195)).toBe(0);
+    expect(slideDistance(372, 354, 195)).toBe(0.5);
+    expect(slideDistance(2000, 354, 195)).toBe(1);
+  });
+
   it("picks the slide whose centre is nearest, flipping at the halfway point", () => {
     const centers = [195, 549, 903];
     expect(nearestSlide(centers, 195)).toBe(0);

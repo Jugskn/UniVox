@@ -1,7 +1,9 @@
+import { QueryClientContext } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Info, Loader2, XCircle } from "lucide-react";
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 
-import { errorMessage } from "@/api/errors";
+import { errorMessage, isTransient } from "@/api/errors";
+import { resetRecovery, useRecovering } from "@/api/recovery";
 import { cn } from "@/lib/format";
 
 export function Spinner({ label = "Loading", className }: { label?: string; className?: string }) {
@@ -14,13 +16,19 @@ export function Spinner({ label = "Loading", className }: { label?: string; clas
 }
 
 export function PageLoader({ label = "Loading" }: { label?: string }) {
+  const recovering = useRecovering();
   return (
     <div
-      className="flex min-h-[40vh] items-center justify-center gap-3 text-current opacity-80"
+      className="flex min-h-[40vh] flex-col items-center justify-center gap-2 text-center text-current opacity-80"
       role="status"
     >
-      <Loader2 aria-hidden className="size-6 animate-spin" />
-      <span>{label}…</span>
+      <span className="flex items-center gap-3">
+        <Loader2 aria-hidden className="size-6 animate-spin" />
+        <span>{recovering ? "Getting UniVox ready…" : `${label}…`}</span>
+      </span>
+      {recovering && (
+        <span className="max-w-xs text-sm">The server is waking up; this will load on its own.</span>
+      )}
     </div>
   );
 }
@@ -96,11 +104,25 @@ export function ErrorState({
   onRetry?: () => void;
   dark?: boolean;
 }) {
+  const client = useContext(QueryClientContext);
+  // A temporary outage always gets a manual retry: the failed reads on screen, refetched once.
+  const retry =
+    onRetry ??
+    (isTransient(error) && client
+      ? () => void client.refetchQueries({ type: "active", predicate: (q) => q.state.status === "error" })
+      : undefined);
   return (
     <Alert tone="error" title={title} dark={dark} live>
       <p>{errorMessage(error)}</p>
-      {onRetry && (
-        <button type="button" onClick={onRetry} className="mt-1 font-semibold underline underline-offset-2">
+      {retry && (
+        <button
+          type="button"
+          onClick={() => {
+            resetRecovery();
+            retry();
+          }}
+          className="mt-1 font-semibold underline underline-offset-2"
+        >
           Try again
         </button>
       )}

@@ -9,8 +9,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, typ
 
 import { refreshCsrf, setUnauthorizedHandler } from "@/api/client";
 import { authApi } from "@/api/endpoints";
-import { ApiError } from "@/api/errors";
+import { ApiError, isTransient } from "@/api/errors";
+import { resetRecovery, retryDelay, shouldRetry } from "@/api/recovery";
 import type { Me } from "@/api/types";
+import { StartupScreen } from "@/components/ui/Startup";
 
 export const ME_KEY = ["auth", "me"] as const;
 
@@ -62,7 +64,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryFn: fetchMe,
     staleTime: 60_000,
     refetchOnWindowFocus: true,
-    retry: 1,
+    // A sleeping backend is waited for (bounded, D-048); a transient failure is never read
+    // as "signed out", and a failed background refetch keeps the session already known.
+    retry: shouldRetry,
+    retryDelay,
   });
   const me = query.data ?? null;
 
@@ -146,17 +151,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [me, query.isPending, login, logout, setMe, queryClient]);
 
   // Nothing renders until the session is known, so no page fetches under the wrong identity.
-  return (
-    <AuthContext.Provider value={value}>
-      {query.isPending ? (
-        <div role="status" className="flex min-h-dvh items-center justify-center text-sm text-white/70">
-          Loading UniVox…
-        </div>
-      ) : (
-        children
-      )}
-    </AuthContext.Provider>
-  );
+  // Until then a single /auth/me query is the start-up probe for every route.
+  let gate: ReactNode = null;
+  if (query.isPending) {
+    gate = <StartupScreen waking={query.failureCount > 0 && isTransient(query.failureReason)} />;
+  } else if (query.isError && query.data === undefined) {
+    gate = query.isFetching ? (
+      <StartupScreen waking />
+    ) : (
+      <StartupScreen
+        failed
+        error={query.error}
+        onRetry={() => {
+          resetRecovery();
+          void query.refetch();
+        }}
+      />
+    );
+  }
+  return <AuthContext.Provider value={value}>{gate ?? children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthState {

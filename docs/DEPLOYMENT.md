@@ -243,7 +243,7 @@ from your PC. Actions minutes: ~720/month for Maintenance of the 2,000 free priv
 
 ## 9. Known limitations and risks
 
-1. Cold starts (~1 min) and dropped live connections at spin-down. 2. Pages Functions 100k requests/day.
+1. Cold starts (~1 min) and dropped live connections at spin-down. The frontend waits up to ~100 s with a "Getting UniVox ready…" screen and bounded retries, then offers Try again (D-048); no keep-alive pings are used. 2. Pages Functions 100k requests/day.
 3. Neon 100 CU-h and 1 GB shared by data and covers. 4. Key Value is volatile by design.
 5. Free-tier terms can change; re-check before the defence. 6. Mailjet's 200/day cap and Gmail-sender spam placement (section 6).
 7. Client-IP trust depends on Render appending the peer to `X-Forwarded-For` (verify, section 5). 8. The Pages WebSocket pass-through is standard Workers

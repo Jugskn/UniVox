@@ -2,7 +2,10 @@
  * The UniVox survey carousel: one main survey per slide.
  *
  * Desktop (md and up): the neighbours tilted at the sides (reference image) with arrow
- * buttons. Unchanged.
+ * buttons. The main card can also be dragged with a mouse, finger or pen: it follows the
+ * pointer, and a long enough drag or a quick flick moves on (otherwise it springs back).
+ * A drag never counts as a click on the card; a still press does. The new card slides in
+ * from the side it came from.
  *
  * Phones (below md): a native horizontal scroll-snap track. The finger drags the cards,
  * the browser snaps one card at a time (`snap-always`), ~14 px of each neighbour stays
@@ -10,17 +13,22 @@
  * The browser itself cancels the click that would follow a drag, so swiping never opens a
  * card; a tap on a card or its buttons does. Alternatives to swiping: the pagination dots,
  * Left/Right/Home/End while focus is inside, and visually hidden Previous/Next buttons for
- * screen readers. Motion is instant under prefers-reduced-motion.
+ * screen readers. While the track scrolls, each card's scale and opacity follow its distance
+ * from the centre (written straight to the DOM in an animation frame: no React render per
+ * frame); the peeking edges keep their ~14 px because neighbours shrink toward the centre.
+ * Motion is instant, and the interpolation off, under prefers-reduced-motion.
  */
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
   type CSSProperties,
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
   type ReactNode,
 } from "react";
@@ -75,6 +83,29 @@ export function nearestSlide(centers: number[], viewportCenter: number): number 
 }
 
 /** Card width leaves ~14 px of each neighbour visible (22 px edge padding - 8 px gap). */
+/** Mobile interpolation: a card one slide away from the centre is this much smaller / fainter. */
+const PEEK_SCALE = 0.05;
+const PEEK_FADE = 0.2;
+/** Desktop drag: movement before a press becomes a drag, and what counts as "move on". */
+const DRAG_START_PX = 8;
+const DRAG_COMMIT_PX = 60;
+const FLICK_PX_PER_MS = 0.45;
+
+/** Distance (in slides, capped at 1) of a slide's centre from the viewport centre. */
+export function slideDistance(slideCenter: number, slideWidth: number, viewportCenter: number): number {
+  return Math.min(1, Math.abs(slideCenter - viewportCenter) / Math.max(1, slideWidth));
+}
+
+interface Drag {
+  id: number;
+  x: number;
+  y: number;
+  lastX: number;
+  lastT: number;
+  velocity: number;
+  dragging: boolean;
+}
+
 const TRACK_VARS = {
   "--slide": "min(calc(100vw - 44px), 26rem)",
   paddingInline: "calc((100vw - var(--slide)) / 2)",
@@ -94,8 +125,12 @@ export function Carousel<T>({
   const count = items.length;
   const mobile = useMedia(MOBILE_QUERY);
   const reduceMotion = useMedia("(prefers-reduced-motion: reduce)");
-  const swipe = useRef<{ x: number; y: number; id: number } | null>(null);
+  const drag = useRef<Drag | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const suppressClick = useRef(false);
+  const enterFrom = useRef<"next" | "prev" | null>(null);
   const track = useRef<HTMLDivElement>(null);
+  const frame = useRef(0);
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
   /**
    * A programmatic scroll (dots, keys) in flight: a pause on the way is not a decision by
@@ -120,9 +155,48 @@ export function Carousel<T>({
   const go = (next: number) => {
     if (!count) return;
     const wrapped = ((next % count) + count) % count;
+    enterFrom.current = next > index ? "next" : next < index ? "prev" : null;
     onIndexChange(wrapped);
     announceFor(wrapped);
   };
+
+  // Phones: scale and fade each card by its distance from the centre, once per frame.
+  const paint = useCallback(() => {
+    frame.current = 0;
+    const el = track.current;
+    if (!el) return;
+    const center = el.scrollLeft + el.clientWidth / 2;
+    for (const child of el.children) {
+      const c = child as HTMLElement;
+      const mid = c.offsetLeft + c.offsetWidth / 2;
+      const d = reduceMotion ? 0 : slideDistance(mid, c.offsetWidth + 8, center);
+      // No transform at rest: it would make the card a containing block for its contents.
+      c.style.transform = d < 0.001 ? "" : `scale(${(1 - PEEK_SCALE * d).toFixed(4)})`;
+      c.style.transformOrigin = mid > center ? "left center" : "right center";
+      c.style.opacity = d < 0.001 ? "" : (1 - PEEK_FADE * d).toFixed(3);
+    }
+  }, [reduceMotion]);
+  const schedulePaint = useCallback(() => {
+    if (!frame.current && typeof requestAnimationFrame !== "undefined") {
+      frame.current = requestAnimationFrame(paint);
+    }
+  }, [paint]);
+  useLayoutEffect(() => {
+    if (mobile) paint();
+  }, [mobile, count, index, paint]);
+  useEffect(() => () => void (frame.current && cancelAnimationFrame(frame.current)), []);
+
+  // Desktop: the new card slides in from the side it came from. The element is kept (not
+  // re-keyed) so keyboard focus inside the carousel survives; the animation is restarted.
+  useLayoutEffect(() => {
+    const el = stage.current;
+    const from = enterFrom.current;
+    enterFrom.current = null;
+    if (mobile || !el || !from) return;
+    el.classList.remove("carousel-enter-next", "carousel-enter-prev");
+    void el.offsetWidth; // restart the animation
+    el.classList.add(`carousel-enter-${from}`);
+  }, [index, mobile]);
 
   // Phones: keep the scroll position on the current card (dots, keys, hidden buttons).
   useEffect(() => {
@@ -156,15 +230,21 @@ export function Carousel<T>({
       const left = slide.offsetLeft + slide.offsetWidth / 2 - el.clientWidth / 2;
       if (Math.abs(el.scrollLeft - left) > 2) el.scrollTo({ left, behavior: "auto" });
     };
-    const observer = new ResizeObserver(() => requestAnimationFrame(recenter));
+    const observer = new ResizeObserver(() =>
+      requestAnimationFrame(() => {
+        recenter();
+        schedulePaint();
+      }),
+    );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [mobile, count]);
+  }, [mobile, count, schedulePaint]);
 
   useEffect(() => () => void (settle.current && clearTimeout(settle.current)), []);
 
   // The current card changes only once the scrolling settles, never mid-drag.
   const onTrackScroll = () => {
+    schedulePaint();
     if (settle.current) clearTimeout(settle.current);
     settle.current = setTimeout(() => {
       const el = track.current;
@@ -208,17 +288,86 @@ export function Carousel<T>({
     }
   };
 
+  // Desktop / tablet: the main card follows the pointer (written to the DOM, no re-render).
+  const place = (dx: number, animate: boolean) => {
+    const el = stage.current;
+    if (!el) return;
+    el.style.transition =
+      animate && !reduceMotion ? "transform 260ms ease-out, opacity 260ms ease-out" : "none";
+    el.style.transform = dx ? `translate3d(${dx}px, 0, 0)` : "";
+    el.style.opacity = dx ? String(1 - Math.min(Math.abs(dx) / 600, 0.35)) : "";
+  };
+  const endDrag = (row?: HTMLElement) => {
+    drag.current = null;
+    if (row) row.style.userSelect = "";
+  };
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === "mouse") return;
-    swipe.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (drag.current) return; // a second finger is ignored
+    if ((e.target as HTMLElement).closest("input, textarea, select")) return;
+    drag.current = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      lastX: e.clientX,
+      lastT: e.timeStamp,
+      velocity: 0,
+      dragging: false,
+    };
+  };
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId || count < 2) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (!d.dragging) {
+      // Mostly vertical: the page is being scrolled, not the carousel.
+      if (Math.abs(dy) > DRAG_START_PX && Math.abs(dy) > Math.abs(dx)) return endDrag();
+      if (Math.abs(dx) < DRAG_START_PX || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+      d.dragging = true;
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      e.currentTarget.style.userSelect = "none";
+    }
+    const dt = e.timeStamp - d.lastT;
+    if (dt > 0) d.velocity = 0.8 * ((e.clientX - d.lastX) / dt) + 0.2 * d.velocity;
+    d.lastX = e.clientX;
+    d.lastT = e.timeStamp;
+    place(dx, false);
   };
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
-    const start = swipe.current;
-    swipe.current = null;
-    if (!start || start.id !== e.pointerId) return;
-    const dx = e.clientX - start.x;
-    const dy = e.clientY - start.y;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(index + (dx < 0 ? 1 : -1));
+    const d = drag.current;
+    endDrag(e.currentTarget);
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (d.dragging) {
+      // The click that follows a drag must not open the card.
+      suppressClick.current = true;
+      setTimeout(() => (suppressClick.current = false), 0);
+      const flick = Math.abs(d.velocity) > FLICK_PX_PER_MS && Math.abs(dx) > 20;
+      if (Math.abs(dx) > DRAG_COMMIT_PX || flick) {
+        place(0, false);
+        go(index + (dx < 0 ? 1 : -1));
+      } else {
+        place(0, true); // spring back
+      }
+      return;
+    }
+    // A quick swipe that produced no move events (some touch screens).
+    if (e.pointerType !== "mouse" && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      go(index + (dx < 0 ? 1 : -1));
+    }
+  };
+  const onPointerCancel = (e: PointerEvent<HTMLDivElement>) => {
+    if (!drag.current || drag.current.id !== e.pointerId) return;
+    if (drag.current.dragging) place(0, true);
+    endDrag(e.currentTarget);
+  };
+  const onClickCapture = (e: MouseEvent<HTMLDivElement>) => {
+    if (!suppressClick.current) return;
+    suppressClick.current = false;
+    e.preventDefault();
+    e.stopPropagation();
   };
 
   const prev = count > 1 ? items[(index - 1 + count) % count] : undefined;
@@ -241,8 +390,8 @@ export function Carousel<T>({
           <span
             aria-hidden
             className={cn(
-              "block rounded-full transition-all",
-              i === index ? "size-2.5 bg-leaf-400" : "size-2 bg-white/45 group-hover:bg-white/80",
+              "block size-2.5 rounded-full transition-[transform,background-color] duration-300 ease-out",
+              i === index ? "scale-100 bg-leaf-400" : "scale-80 bg-white/45 group-hover:bg-white/80",
             )}
           />
         </button>
@@ -306,8 +455,12 @@ export function Carousel<T>({
           <div
             className="relative flex touch-pan-y items-center justify-center gap-3 md:gap-6"
             onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
-            onPointerCancel={() => (swipe.current = null)}
+            onPointerCancel={onPointerCancel}
+            onLostPointerCapture={onPointerCancel}
+            onClickCapture={onClickCapture}
+            onDragStart={(e) => e.preventDefault()}
           >
             <button
               type="button"
@@ -333,6 +486,7 @@ export function Carousel<T>({
 
             {current && (
               <div
+                ref={stage}
                 role="group"
                 aria-roledescription="slide"
                 aria-label={`Survey ${index + 1} of ${count}`}

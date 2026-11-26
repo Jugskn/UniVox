@@ -105,8 +105,15 @@ frontend/
 
 `features/discovery/Carousel.tsx` has two renderings chosen by a media query (`max-width: 767px`):
 
-- **md and up (desktop): unchanged** — one live card, tilted neighbours at lg and up, arrow
-  buttons, dots, Left/Right/Home/End, optional pointer swipe on touch laptops.
+- **md and up (desktop)** — one live card, tilted neighbours at lg and up, arrow
+  buttons, dots, Left/Right/Home/End. **Drag (D-049):** mouse, finger or pen drags the main
+  card, which follows the pointer (`translate3d`, written to the DOM, no React render per move).
+  A drag starts after 8 px of mostly horizontal movement (mostly vertical = page scroll, ignored);
+  release past 60 px, or a flick faster than 0.45 px/ms past 20 px, moves one survey, otherwise
+  the card springs back (260 ms; instant under reduced motion). The click that follows a drag is
+  swallowed in the capture phase, so a drag never opens a survey; a still press does. The new card
+  slides in from the side it came from (280 ms CSS keyframe, restarted on the same element so
+  keyboard focus inside the carousel survives).
 - **Phones: native horizontal swipe.** A scroll-snap track (`snap-x snap-mandatory`,
   `snap-always` on every card, `overscroll-x-contain`): the card follows the finger, the browser
   snaps to exactly one card, vertical page scrolling is untouched, and the browser cancels the
@@ -126,6 +133,13 @@ frontend/
   to three times); a touch or wheel cancels it. `scroll-snap-type` is never toggled. A
   `ResizeObserver` puts the track back on the current card after a resize or rotation, because
   the browser can otherwise re-snap to a stale card.
+- **Depth interpolation (D-049).** On every scroll frame (one `requestAnimationFrame` per frame,
+  DOM writes only) each slide gets `scale(1 - 0.05·d)` and `opacity 1 - 0.2·d`, `d` being its
+  distance from the track centre in slides (capped at 1). Neighbours shrink toward the centre
+  (`transform-origin` on the near edge), so the 14 px peek is kept; the centred card has no
+  transform at rest. Off under `prefers-reduced-motion`. Momentum: the browser's native
+  scroll-snap physics, one card per flick (`snap-always`).
+- **Dots** animate scale and colour (300 ms) instead of swapping sizes.
 - Cards at the ends have a neighbour on one side only (first: right; last: left).
 - **Requests.** Only the current card is `ActiveSurveyCard` (live results, subscription after the
   350 ms delay, known-denial short-circuit). Neighbours are `PeekSurveyCard`: the same card with
@@ -178,3 +192,26 @@ the API changes, then run `npm run gen:api`.
 `frontend/.env.example`: `UNIVOX_DEV_API_TARGET` and `UNIVOX_DEV_PORT` (dev proxy only) and
 `VITE_API_ORIGIN` (build time; empty means same-origin, the planned production setup).
 Never put secrets in `VITE_*` variables: they end up in public JavaScript.
+
+## Cold-start recovery (D-048)
+
+Render Free sleeps after 15 idle minutes. `api/recovery.ts` + `api/client.ts`:
+
+- **Transient** = no response, a timed-out read, or an edge answer (502/503/504, Cloudflare
+  520–524, the proxy's `upstream_unavailable`). Never 4xx or Django's own 500.
+- **Reads (GET)** have a per-attempt timeout (30 s, never past the window). Queries retry
+  transient failures with jittered backoff (≈1, 2, 4, 8, then every 10 s) inside **one shared
+  100 s window** measured from the start of the first failed request; then they stop (no polling)
+  and show an error with **Try again**, which opens a fresh window. Other 5xx keep two retries;
+  4xx never retry.
+- **Writes** (login, OTP, submissions, publish, withdraw, ...) are never timed out or replayed
+  (`mutations.retry: false`); a transient failure shows "UniVox is starting up or briefly
+  unavailable".
+- **Start-up gate.** `AuthProvider` holds every route (public and protected) behind one
+  `/auth/me` query, so a cold start is one probe, not one per page. A fast backend shows the
+  plain "Loading UniVox…"; after a failed attempt or 2.5 s the branded "Getting UniVox ready…"
+  card explains the wake-up. A transient failure never reads as signed out: no `/login`
+  redirect, and a failed background refetch keeps the known session. Only a real 401 ends it.
+- `PageLoader` switches to the same message while a read is recovering; `ErrorState` offers
+  Try again for transient errors even where a page passed no retry handler.
+- WebSocket reconnection (`realtime/ResultsSocket.ts`) is unchanged.

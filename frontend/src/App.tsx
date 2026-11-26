@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { createBrowserRouter, Outlet, RouterProvider, type RouteObject } from "react-router";
 
-import { ApiError } from "@/api/errors";
+import { retryDelay, shouldRetry } from "@/api/recovery";
 import { AuthProvider } from "@/auth/AuthProvider";
 import { RequireAuth } from "@/auth/guards";
 import { PublicShell } from "@/components/layout/PublicShell";
@@ -23,10 +23,12 @@ export function createQueryClient() {
     defaultOptions: {
       queries: {
         staleTime: 15_000,
-        // Retry only reads that failed for transient reasons; never 4xx answers.
-        retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2,
+        // Never 4xx answers; a sleeping backend is waited for within one bounded window (D-048).
+        retry: shouldRetry,
+        retryDelay,
         refetchOnWindowFocus: false,
       },
+      // State-changing requests are never replayed automatically.
       mutations: { retry: false },
     },
   });

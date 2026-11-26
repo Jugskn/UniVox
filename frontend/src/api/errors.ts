@@ -40,6 +40,24 @@ export class NetworkError extends Error {
   }
 }
 
+const TRANSIENT_STATUS = new Set([502, 503, 504, 520, 521, 522, 523, 524]);
+
+/**
+ * The backend was unreachable, or the answer came from the edge rather than the
+ * application (a sleeping or waking Render service): a temporary infrastructure failure,
+ * never an authentication or validation outcome.
+ */
+export function isTransient(error: unknown): boolean {
+  if (error instanceof NetworkError) return true;
+  if (error instanceof ApiError) {
+    return error.code === "upstream_unavailable" || TRANSIENT_STATUS.has(error.status);
+  }
+  return false;
+}
+
+export const TRANSIENT_MESSAGE =
+  "UniVox is starting up or briefly unavailable. Please try again in a moment.";
+
 export function toMessages(value: unknown): string[] {
   if (value == null) return [];
   if (typeof value === "string") return [value];
@@ -60,6 +78,7 @@ const FRIENDLY: Record<string, string> = {
 
 /** A message suitable for showing to people. */
 export function errorMessage(error: unknown, fallback = "Something went wrong. Please try again."): string {
+  if (isTransient(error)) return error instanceof NetworkError ? error.message : TRANSIENT_MESSAGE;
   if (error instanceof ApiError) {
     if (error.code === "throttled" && error.retryAfterSeconds) {
       const minutes = Math.ceil(error.retryAfterSeconds / 60);
