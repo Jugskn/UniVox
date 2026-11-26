@@ -106,7 +106,7 @@ function toApiError(status: number, payload: unknown): ApiError {
   if (err && typeof err.code === "string") {
     return new ApiError(status, err.code, err.message ?? "Request failed.", err.details ?? {});
   }
-  return new ApiError(status, status >= 500 ? "server_error" : "http_error", "Request failed.");
+  return new ApiError(status, status >= 500 ? "server_error" : "http_error", "Request failed.", {}, false);
 }
 
 export async function api<T>(path: string, options: RequestOptions = {}, attempt = 0): Promise<T> {

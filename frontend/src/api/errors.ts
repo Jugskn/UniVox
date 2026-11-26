@@ -6,13 +6,25 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly details: Record<string, unknown>;
+  /**
+   * True when the body was the application's `{"error": {code, ...}}` envelope, i.e. UniVox
+   * itself answered. False for bodies from the edge (Render/Cloudflare pages, empty bodies).
+   */
+  readonly structured: boolean;
 
-  constructor(status: number, code: string, message: string, details: Record<string, unknown> = {}) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details: Record<string, unknown> = {},
+    structured = true,
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.details = details;
+    this.structured = structured;
   }
 
   /** Field-level messages (`details.<field>` lists), flattened to strings. */
@@ -45,12 +57,13 @@ const TRANSIENT_STATUS = new Set([502, 503, 504, 520, 521, 522, 523, 524]);
 /**
  * The backend was unreachable, or the answer came from the edge rather than the
  * application (a sleeping or waking Render service): a temporary infrastructure failure,
- * never an authentication or validation outcome.
+ * never an authentication or validation outcome. A structured application error keeps its
+ * own meaning even on a gateway status (e.g. GENES `genes_quota_exhausted` is a 503).
  */
 export function isTransient(error: unknown): boolean {
   if (error instanceof NetworkError) return true;
   if (error instanceof ApiError) {
-    return error.code === "upstream_unavailable" || TRANSIENT_STATUS.has(error.status);
+    return error.code === "upstream_unavailable" || (!error.structured && TRANSIENT_STATUS.has(error.status));
   }
   return false;
 }

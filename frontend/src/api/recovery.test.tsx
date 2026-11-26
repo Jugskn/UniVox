@@ -12,12 +12,13 @@ import { LoginPage } from "@/features/account/LoginPage";
 import { participant } from "@/test/fixtures";
 import { apiError, mockFetch, renderApp } from "@/test/utils";
 import { api } from "./client";
-import { ApiError, NetworkError, TRANSIENT_MESSAGE } from "./errors";
+import { ApiError, errorMessage, NetworkError, TRANSIENT_MESSAGE } from "./errors";
 import {
   __resetRecoveryForTests,
   isTransient,
   noteTransientFailure,
   RECOVERY_WINDOW_MS,
+  recovering,
   retryDelay,
   shouldRetry,
   withinRecoveryWindow,
@@ -148,13 +149,72 @@ describe("cold-start recovery", () => {
   });
 });
 
+describe("application errors versus infrastructure failures", () => {
+  beforeEach(() => {
+    document.cookie = "csrftoken=t; path=/";
+    __resetRecoveryForTests();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const GENES: [number, string][] = [
+    [503, "genes_quota_exhausted"],
+    [503, "genes_unavailable"],
+    [503, "genes_model_unavailable"],
+    [502, "genes_invalid_output"],
+    [502, "genes_provider_error"],
+    [504, "genes_timeout"],
+  ];
+
+  it("keeps a structured application error on a gateway status meaningful", () => {
+    for (const [status, code] of GENES) {
+      const e = new ApiError(status, code, "GENES says why.");
+      expect(isTransient(e)).toBe(false);
+      expect(errorMessage(e)).toBe("GENES says why.");
+    }
+  });
+
+  it("parses a structured 503 as the application's answer: no outage, sent once", async () => {
+    const { calls } = mockFetch({
+      "POST /api/v1/creator/surveys/generate/": apiError(503, "genes_quota_exhausted", "Quota used up."),
+    });
+    const e = (await api("/creator/surveys/generate/", { method: "POST", body: {} }).catch(
+      (x: unknown) => x,
+    )) as ApiError;
+    expect(e.structured).toBe(true);
+    expect(e.code).toBe("genes_quota_exhausted");
+    expect(isTransient(e)).toBe(false);
+    expect(errorMessage(e)).toBe("Quota used up.");
+    expect(recovering()).toBe(false);
+    expect(countOf(calls, "POST", "/api/v1/creator/surveys/generate/")).toBe(1);
+  });
+
+  it("still treats an edge page or empty body on the same status as a cold start", async () => {
+    for (const body of ["<html>Service Unavailable</html>", undefined]) {
+      __resetRecoveryForTests();
+      const { calls } = mockFetch({ "POST /api/v1/creator/surveys/generate/": { status: 503, body } });
+      const e = (await api("/creator/surveys/generate/", { method: "POST", body: {} }).catch(
+        (x: unknown) => x,
+      )) as ApiError;
+      expect(e.structured).toBe(false);
+      expect(isTransient(e)).toBe(true);
+      expect(errorMessage(e)).toBe(TRANSIENT_MESSAGE);
+      expect(recovering()).toBe(true);
+      expect(countOf(calls, "POST", "/api/v1/creator/surveys/generate/")).toBe(1); // never replayed
+    }
+  });
+
+  it("keeps the explicit upstream_unavailable code transient", () => {
+    expect(isTransient(new ApiError(503, "upstream_unavailable", ""))).toBe(true);
+  });
+});
+
 describe("retry policy", () => {
   beforeEach(() => __resetRecoveryForTests());
 
   it("treats only unreachable / edge failures as transient", () => {
     expect(isTransient(new NetworkError())).toBe(true);
     for (const s of [502, 503, 504, 522, 524])
-      expect(isTransient(new ApiError(s, "server_error", ""))).toBe(true);
+      expect(isTransient(new ApiError(s, "server_error", "", {}, false))).toBe(true);
     expect(isTransient(new ApiError(502, "upstream_unavailable", ""))).toBe(true);
     for (const s of [400, 401, 403, 404, 409, 429, 500])
       expect(isTransient(new ApiError(s, "x", ""))).toBe(false);
