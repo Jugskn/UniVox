@@ -15,6 +15,7 @@ from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.parsers import MultiPartParser
+from rest_framework.renderers import BaseRenderer, JSONRenderer
 from rest_framework.response import Response
 
 from apps.accounts.throttles import IPScopedThrottle
@@ -65,6 +66,25 @@ _NOT_REGISTERED = Q(account__isnull=True, has_pending_signup=False)
 COLLEGE_TAGS = ["admin: colleges"]
 MEMBERSHIP_TAGS = ["admin: memberships"]
 _crud = ("list", "retrieve", "create", "update", "partial_update", "destroy")
+
+
+class TemplateCSVRenderer(BaseRenderer):
+    """Lets the import-template action accept ``Accept: text/csv`` (sent by the frontend)
+    instead of failing content negotiation with 406. Scoped to that action only; the API
+    default stays JSON. The CSV itself is returned as an HttpResponse; anything else
+    rendered here (a structured error) is sent as JSON with a JSON content type."""
+
+    media_type = "text/csv"
+    format = "csv"
+    charset = "utf-8"
+
+    def render(self, data, accepted_media_type=None, renderer_context=None):
+        if isinstance(data, str):
+            return data.encode(self.charset)
+        response = (renderer_context or {}).get("response")
+        if response is not None:
+            response["Content-Type"] = "application/json"
+        return JSONRenderer().render(data, "application/json", renderer_context)
 
 
 class AuditedModelViewSet(viewsets.ModelViewSet):
@@ -202,7 +222,12 @@ class MembershipRecordViewSet(AuditedModelViewSet):
         },
         tags=MEMBERSHIP_TAGS,
     )
-    @action(detail=False, methods=["get"], url_path="import-template")
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="import-template",
+        renderer_classes=[JSONRenderer, TemplateCSVRenderer],
+    )
     def import_template(self, request):
         """The import columns with two synthetic rows (a student and a faculty member)."""
         domain = settings.UNIVOX_INSTITUTIONAL_EMAIL_DOMAIN

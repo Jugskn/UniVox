@@ -1363,6 +1363,19 @@
             "get": {
                 "operationId": "admin_memberships_import_template_retrieve",
                 "description": "The import columns with two synthetic rows (a student and a faculty member).",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "format",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "csv",
+                                "json"
+                            ]
+                        }
+                    }
+                ],
                 "tags": [
                     "admin: memberships"
                 ],

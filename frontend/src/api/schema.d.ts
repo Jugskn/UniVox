@@ -3534,7 +3534,9 @@ export interface operations {
     };
     admin_memberships_import_template_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                format?: "csv" | "json";
+            };
             header?: never;
             path?: never;
             cookie?: never;

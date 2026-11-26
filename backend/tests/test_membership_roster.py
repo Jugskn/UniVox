@@ -235,6 +235,37 @@ def test_template_is_a_valid_import_with_synthetic_rows(admin_client):
     assert (preview["created"], preview["rejected"], preview["conflicts"]) == (2, 0, 0)
 
 
+# The exact Accept header the frontend sends (frontend/src/api/endpoints.ts). Django's test
+# client sends none by default, which is how the production 406 went unnoticed.
+FRONTEND_CSV_ACCEPT = "text/csv"
+
+
+def test_template_downloads_with_the_frontend_accept_header(admin_client):
+    response = admin_client.get(f"{MEMBERSHIPS}import-template/", HTTP_ACCEPT=FRONTEND_CSV_ACCEPT)
+    assert response.status_code == 200
+    assert response["Content-Type"] == "text/csv; charset=utf-8"
+    assert response["Content-Disposition"] == (
+        'attachment; filename="univox-membership-template.csv"'
+    )
+    text = response.content.decode("utf-8")
+    assert text.startswith("institutional_email,institutional_id,full_name,member_type,")
+    assert len(text.splitlines()) == 3
+
+
+def test_template_refusals_stay_structured_json_with_csv_accept(client_for, participant):
+    for caller in (client_for(participant), client_for(None)):
+        response = caller.get(f"{MEMBERSHIPS}import-template/", HTTP_ACCEPT=FRONTEND_CSV_ACCEPT)
+        assert response.status_code in (401, 403)
+        assert response["Content-Type"].startswith("application/json")
+        assert "csv" not in response.content.decode().lower()
+        assert response.json()["error"]["code"] in ("not_authenticated", "permission_denied")
+
+
+def test_other_roster_endpoints_still_refuse_csv(admin_client):
+    response = admin_client.get(f"{MEMBERSHIPS}stats/", HTTP_ACCEPT=FRONTEND_CSV_ACCEPT)
+    assert response.status_code == 406
+
+
 def test_only_administrators_reach_roster_endpoints(client_for, participant, make_user):
     creatorish = client_for(participant)
     body = csv_body("m0001@cmu.edu.ph,One,STUDENT,CAS,2,,")

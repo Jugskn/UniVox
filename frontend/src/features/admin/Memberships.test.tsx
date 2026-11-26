@@ -135,19 +135,29 @@ describe("membership records page", () => {
   });
 
   it("downloads the CSV template", async () => {
-    base({
+    const { calls } = base({
       "GET /api/v1/admin/memberships/import-template/": {
         body: "institutional_email,institutional_id,full_name,member_type,college_code,year_level,status",
       },
     });
     const created = vi.fn(() => "blob:template");
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() }));
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    let saved = "";
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved = this.download;
+    });
     renderApp(<MembershipsPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Import CSV" }));
     fireEvent.click(await screen.findByRole("button", { name: "Download CSV template" }));
     await vi.waitFor(() => expect(click).toHaveBeenCalled());
     expect(created).toHaveBeenCalled();
+    expect(saved).toBe("univox-membership-template.csv");
+    // The backend regression test (test_template_downloads_with_the_frontend_accept_header)
+    // sends this exact header to the real endpoint.
+    const request = calls.find((c) => c.path === "/api/v1/admin/memberships/import-template/");
+    expect(request!.headers.get("Accept")).toBe("text/csv");
     click.mockRestore();
   });
 
