@@ -10,6 +10,7 @@ import { useState } from "react";
 import { surveysApi } from "@/api/endpoints";
 import { useAuth } from "@/auth/AuthProvider";
 import { ButtonLink } from "@/components/ui/Button";
+import { WavingHand } from "@/components/ui/WavingHand";
 import { EmptyState, ErrorState, PageLoader } from "@/components/ui/Feedback";
 import { Carousel } from "./Carousel";
 import { ActiveSurveyCard, PeekSurveyCard, SideSurveyCard } from "./SurveyCards";
@@ -30,9 +31,10 @@ export function HomePage() {
       <div className="mb-6 text-center sm:mb-8">
         {me ? (
           <>
-            <h1 className="font-display text-2xl font-semibold sm:text-3xl">
-              Hi{firstName ? `, ${firstName}` : ""}! <span aria-hidden>👋</span>
-            </h1>
+            <div className="flex items-center justify-center gap-[0.3em] font-display text-2xl font-semibold sm:text-3xl">
+              <h1>Hi{firstName ? `, ${firstName}` : ""}!</h1>
+              <WavingHand />
+            </div>
             <p className="mt-1 text-sm text-white/75">Explore and participate in campus surveys.</p>
           </>
         ) : (

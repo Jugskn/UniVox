@@ -216,3 +216,14 @@ Render Free sleeps after 15 idle minutes. `api/recovery.ts` + `api/client.ts`:
 - `PageLoader` switches to the same message while a read is recovering; `ErrorState` offers
   Try again for transient errors even where a page passed no retry handler.
 - WebSocket reconnection (`realtime/ResultsSocket.ts`) is unchanged.
+
+## Greeting hand (2026-11-26)
+
+`components/ui/WavingHand.tsx` replaces the static emoji beside "Hi, name!" on the carousel page
+(the only personalized greeting). A lucide `Hand` in `leaf-400` inside a button labelled "Wave
+hello", outside the `<h1>` so the heading name stays "Hi, name!". One 1 s CSS wave
+(`.greeting-wave`, pivot near the wrist, transform only, no layout shift) on first appearance;
+replays on mouse hover, tap/click and Enter/Space, never while a wave is running; state is
+per instance, so re-renders and data refreshes do not replay it. No motion under
+`prefers-reduced-motion`. No requests, no dependency.
+
