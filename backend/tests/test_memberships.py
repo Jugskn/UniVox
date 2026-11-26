@@ -194,7 +194,16 @@ def test_csv_import_updates_changed_rows(admin_client):
     changed = GOOD_CSV.replace(
         "alpha@cmu.edu.ph,Alon Kalaw,STUDENT,CAS,1", "alpha@cmu.edu.ph,Alon Kalaw,STUDENT,CAS,2"
     )
+    # D-051: a differing row is flagged and left alone unless updates are confirmed.
     body = do_import(admin_client, changed, dry_run=False).json()
+    assert (body["created"], body["skipped_updates"], body["unchanged"]) == (0, 1, 2)
+    assert MembershipRecord.objects.get(institutional_email="alpha@cmu.edu.ph").year_level == 1
+    response = admin_client.post(
+        IMPORT,
+        {"file": csv_file(changed), "dry_run": False, "apply_updates": True},
+        format="multipart",
+    )
+    body = response.json()
     assert (body["created"], body["updated"], body["unchanged"]) == (0, 1, 2)
     assert MembershipRecord.objects.get(institutional_email="alpha@cmu.edu.ph").year_level == 2
 
@@ -215,7 +224,8 @@ def test_csv_malformed_rows_are_reported_and_skipped(admin_client):
         ]
     )
     result = do_import(admin_client, body, dry_run=False).json()
-    assert result["created"] == 1 and result["rejected"] == 8
+    # The in-file duplicate (row 8) is an identity conflict; the rest are invalid.
+    assert result["created"] == 1 and result["rejected"] == 7 and result["conflicts"] == 1
     assert sorted(e["row"] for e in result["errors"]) == [3, 4, 5, 6, 7, 8, 9, 10]
     assert imported_count() == 1
     assert not MembershipRecord.objects.filter(institutional_email="formula@cmu.edu.ph").exists()

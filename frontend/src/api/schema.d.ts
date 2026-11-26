@@ -273,8 +273,42 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Validate (dry_run=true, the default) or apply a membership CSV. Columns: institutional_email, full_name, member_type (STUDENT|FACULTY), college_code; optional institutional_id, year_level (students, 1-6), status (ACTIVE|INACTIVE). */
+        /** @description Preview (dry_run=true, the default) or apply a membership CSV. Columns: institutional_email, full_name, member_type (STUDENT|FACULTY), college_code; optional institutional_id, year_level (students, 1-6), status (ACTIVE|INACTIVE). Additive (D-051): new rows are created, identical rows skipped, rows differing from a stored record are applied only with apply_updates=true; records absent from the file are never changed. A blank status keeps the stored status. */
         post: operations["admin_memberships_import_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/memberships/import-template/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The import columns with two synthetic rows (a student and a faculty member). */
+        get: operations["admin_memberships_import_template_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/memberships/stats/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Roster totals in one aggregate query (no full-roster download). */
+        get: operations["admin_memberships_stats_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1204,6 +1238,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/maintenance/run/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["maintenance_run_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/": {
         parameters: {
             query?: never;
@@ -1840,30 +1890,74 @@ export interface components {
         };
         Health: {
             status: string;
+            release?: string;
+        };
+        ImportChange: {
+            from: unknown;
+            to: unknown;
         };
         ImportRequestRequest: {
             /** Format: binary */
             file: string;
             /** @default true */
             dry_run: boolean;
+            /**
+             * @description Also apply rows that differ from stored records (shown as UPDATE in the preview). Without it they are skipped.
+             * @default false
+             */
+            apply_updates: boolean;
+            /** @description SHA-256 from the preview: confirmation is refused (409) if the file differs. */
+            expected_sha256?: string;
         };
         ImportResult: {
             dry_run: boolean;
+            apply_updates: boolean;
+            sha256: string;
             total_rows: number;
             created: number;
             updated: number;
+            skipped_updates: number;
             unchanged: number;
             rejected: number;
+            conflicts: number;
             errors: components["schemas"]["ImportRowError"][];
             errors_truncated: boolean;
+            rows: components["schemas"]["ImportRow"][];
+            rows_truncated: boolean;
+        };
+        ImportRow: {
+            row: number;
+            institutional_email: string;
+            outcome: components["schemas"]["ImportRowOutcomeEnum"];
+            changes?: {
+                [key: string]: components["schemas"]["ImportChange"];
+            };
+            errors?: {
+                [key: string]: string[];
+            };
         };
         ImportRowError: {
             row: number;
             institutional_email: string;
+            outcome: components["schemas"]["ImportRowErrorOutcomeEnum"];
             errors: {
                 [key: string]: string[];
             };
         };
+        /**
+         * @description * `INVALID` - INVALID
+         *     * `CONFLICT` - CONFLICT
+         * @enum {string}
+         */
+        ImportRowErrorOutcomeEnum: "INVALID" | "CONFLICT";
+        /**
+         * @description * `NEW` - NEW
+         *     * `UPDATE` - UPDATE
+         *     * `INVALID` - INVALID
+         *     * `CONFLICT` - CONFLICT
+         * @enum {string}
+         */
+        ImportRowOutcomeEnum: "NEW" | "UPDATE" | "INVALID" | "CONFLICT";
         LoginRequest: {
             email: string;
             password: string;
@@ -1895,6 +1989,9 @@ export interface components {
          * @enum {string}
          */
         MaintenanceTaskEnum: "lifecycle" | "retention";
+        MaintenanceTriggerResult: {
+            lifecycle: string;
+        };
         /**
          * @description Profile. Only display_name is writable; membership attributes are read-only and come
          *     from the administrator-managed record (self-declared values are ignored).
@@ -1930,6 +2027,7 @@ export interface components {
             year_level?: number | null;
             status?: components["schemas"]["MembershipStatusEnum"];
             readonly linked_account: boolean;
+            readonly registration_status: components["schemas"]["RegistrationStatusEnum"];
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -1944,6 +2042,17 @@ export interface components {
             college: string;
             year_level?: number | null;
             status?: components["schemas"]["MembershipStatusEnum"];
+        };
+        MembershipStats: {
+            total: number;
+            active: number;
+            inactive: number;
+            registered: number;
+            account_inactive: number;
+            pending_verification: number;
+            not_registered: number;
+            students: number;
+            faculty: number;
         };
         /**
          * @description * `ACTIVE` - Active
@@ -2538,6 +2647,14 @@ export interface components {
             password: string;
             display_name?: string;
         };
+        /**
+         * @description * `REGISTERED` - REGISTERED
+         *     * `ACCOUNT_INACTIVE` - ACCOUNT_INACTIVE
+         *     * `PENDING_VERIFICATION` - PENDING_VERIFICATION
+         *     * `NOT_REGISTERED` - NOT_REGISTERED
+         * @enum {string}
+         */
+        RegistrationStatusEnum: "REGISTERED" | "ACCOUNT_INACTIVE" | "PENDING_VERIFICATION" | "NOT_REGISTERED";
         RejectRequest: {
             reason: components["schemas"]["RejectionReasonEnum"];
             /** @default  */
@@ -3239,6 +3356,13 @@ export interface operations {
                 page?: number;
                 /** @description Number of results to return per page. */
                 page_size?: number;
+                /**
+                 * @description * `REGISTERED` - REGISTERED
+                 *     * `ACCOUNT_INACTIVE` - ACCOUNT_INACTIVE
+                 *     * `PENDING_VERIFICATION` - PENDING_VERIFICATION
+                 *     * `NOT_REGISTERED` - NOT_REGISTERED
+                 */
+                registration?: "ACCOUNT_INACTIVE" | "NOT_REGISTERED" | "PENDING_VERIFICATION" | "REGISTERED";
                 /** @description A search term. */
                 search?: string;
                 /**
@@ -3404,6 +3528,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+        };
+    };
+    admin_memberships_import_template_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV template with synthetic example rows. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    admin_memberships_stats_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MembershipStats"];
                 };
             };
         };
@@ -4990,6 +5153,32 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Health"];
                 };
+            };
+        };
+    };
+    maintenance_run_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceTriggerResult"];
+                };
+            };
+            /** @description Disabled or bad token */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

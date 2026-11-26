@@ -1052,6 +1052,20 @@
                         }
                     },
                     {
+                        "in": "query",
+                        "name": "registration",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "ACCOUNT_INACTIVE",
+                                "NOT_REGISTERED",
+                                "PENDING_VERIFICATION",
+                                "REGISTERED"
+                            ]
+                        },
+                        "description": "* `REGISTERED` - REGISTERED\n* `ACCOUNT_INACTIVE` - ACCOUNT_INACTIVE\n* `PENDING_VERIFICATION` - PENDING_VERIFICATION\n* `NOT_REGISTERED` - NOT_REGISTERED"
+                    },
+                    {
                         "name": "search",
                         "required": false,
                         "in": "query",
@@ -1312,7 +1326,7 @@
         "/api/v1/admin/memberships/import/": {
             "post": {
                 "operationId": "admin_memberships_import_create",
-                "description": "Validate (dry_run=true, the default) or apply a membership CSV. Columns: institutional_email, full_name, member_type (STUDENT|FACULTY), college_code; optional institutional_id, year_level (students, 1-6), status (ACTIVE|INACTIVE).",
+                "description": "Preview (dry_run=true, the default) or apply a membership CSV. Columns: institutional_email, full_name, member_type (STUDENT|FACULTY), college_code; optional institutional_id, year_level (students, 1-6), status (ACTIVE|INACTIVE). Additive (D-051): new rows are created, identical rows skipped, rows differing from a stored record are applied only with apply_updates=true; records absent from the file are never changed. A blank status keeps the stored status.",
                 "tags": [
                     "admin: memberships"
                 ],
@@ -1337,6 +1351,58 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ImportResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/memberships/import-template/": {
+            "get": {
+                "operationId": "admin_memberships_import_template_retrieve",
+                "description": "The import columns with two synthetic rows (a student and a faculty member).",
+                "tags": [
+                    "admin: memberships"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "CSV template with synthetic example rows."
+                    }
+                }
+            }
+        },
+        "/api/v1/admin/memberships/stats/": {
+            "get": {
+                "operationId": "admin_memberships_stats_retrieve",
+                "description": "Roster totals in one aggregate query (no full-roster download).",
+                "tags": [
+                    "admin: memberships"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MembershipStats"
                                 }
                             }
                         },
@@ -4321,6 +4387,32 @@
                 }
             }
         },
+        "/api/v1/maintenance/run/": {
+            "post": {
+                "operationId": "maintenance_run_create",
+                "tags": [
+                    "health"
+                ],
+                "security": [
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MaintenanceTriggerResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "404": {
+                        "description": "Disabled or bad token"
+                    }
+                }
+            }
+        },
         "/api/v1/organizations/": {
             "get": {
                 "operationId": "organizations_list",
@@ -6598,10 +6690,28 @@
                 "properties": {
                     "status": {
                         "type": "string"
+                    },
+                    "release": {
+                        "type": "string"
                     }
                 },
                 "required": [
                     "status"
+                ]
+            },
+            "ImportChange": {
+                "type": "object",
+                "properties": {
+                    "from": {
+                        "nullable": true
+                    },
+                    "to": {
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "from",
+                    "to"
                 ]
             },
             "ImportRequestRequest": {
@@ -6614,6 +6724,25 @@
                     "dry_run": {
                         "type": "boolean",
                         "default": true
+                    },
+                    "apply_updates": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Also apply rows that differ from stored records (shown as UPDATE in the preview). Without it they are skipped."
+                    },
+                    "expected_sha256": {
+                        "description": "SHA-256 from the preview: confirmation is refused (409) if the file differs.",
+                        "oneOf": [
+                            {
+                                "type": "string",
+                                "default": "",
+                                "pattern": "^[0-9a-f]{64}$"
+                            },
+                            {
+                                "type": "string",
+                                "maxLength": 0
+                            }
+                        ]
                     }
                 },
                 "required": [
@@ -6626,6 +6755,12 @@
                     "dry_run": {
                         "type": "boolean"
                     },
+                    "apply_updates": {
+                        "type": "boolean"
+                    },
+                    "sha256": {
+                        "type": "string"
+                    },
                     "total_rows": {
                         "type": "integer"
                     },
@@ -6635,10 +6770,16 @@
                     "updated": {
                         "type": "integer"
                     },
+                    "skipped_updates": {
+                        "type": "integer"
+                    },
                     "unchanged": {
                         "type": "integer"
                     },
                     "rejected": {
+                        "type": "integer"
+                    },
+                    "conflicts": {
                         "type": "integer"
                     },
                     "errors": {
@@ -6649,17 +6790,66 @@
                     },
                     "errors_truncated": {
                         "type": "boolean"
+                    },
+                    "rows": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ImportRow"
+                        }
+                    },
+                    "rows_truncated": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
+                    "apply_updates",
+                    "conflicts",
                     "created",
                     "dry_run",
                     "errors",
                     "errors_truncated",
                     "rejected",
+                    "rows",
+                    "rows_truncated",
+                    "sha256",
+                    "skipped_updates",
                     "total_rows",
                     "unchanged",
                     "updated"
+                ]
+            },
+            "ImportRow": {
+                "type": "object",
+                "properties": {
+                    "row": {
+                        "type": "integer"
+                    },
+                    "institutional_email": {
+                        "type": "string"
+                    },
+                    "outcome": {
+                        "$ref": "#/components/schemas/ImportRowOutcomeEnum"
+                    },
+                    "changes": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "$ref": "#/components/schemas/ImportChange"
+                        }
+                    },
+                    "errors": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                },
+                "required": [
+                    "institutional_email",
+                    "outcome",
+                    "row"
                 ]
             },
             "ImportRowError": {
@@ -6670,6 +6860,9 @@
                     },
                     "institutional_email": {
                         "type": "string"
+                    },
+                    "outcome": {
+                        "$ref": "#/components/schemas/ImportRowErrorOutcomeEnum"
                     },
                     "errors": {
                         "type": "object",
@@ -6684,8 +6877,27 @@
                 "required": [
                     "errors",
                     "institutional_email",
+                    "outcome",
                     "row"
                 ]
+            },
+            "ImportRowErrorOutcomeEnum": {
+                "enum": [
+                    "INVALID",
+                    "CONFLICT"
+                ],
+                "type": "string",
+                "description": "* `INVALID` - INVALID\n* `CONFLICT` - CONFLICT"
+            },
+            "ImportRowOutcomeEnum": {
+                "enum": [
+                    "NEW",
+                    "UPDATE",
+                    "INVALID",
+                    "CONFLICT"
+                ],
+                "type": "string",
+                "description": "* `NEW` - NEW\n* `UPDATE` - UPDATE\n* `INVALID` - INVALID\n* `CONFLICT` - CONFLICT"
             },
             "LoginRequest": {
                 "type": "object",
@@ -6786,6 +6998,17 @@
                 ],
                 "type": "string",
                 "description": "* `lifecycle` - Survey lifecycle transitions\n* `retention` - Retention cleanup"
+            },
+            "MaintenanceTriggerResult": {
+                "type": "object",
+                "properties": {
+                    "lifecycle": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "lifecycle"
+                ]
             },
             "Me": {
                 "type": "object",
@@ -6897,6 +7120,14 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "registration_status": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/RegistrationStatusEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
                     "created_at": {
                         "type": "string",
                         "format": "date-time",
@@ -6916,6 +7147,7 @@
                     "institutional_email",
                     "linked_account",
                     "member_type",
+                    "registration_status",
                     "updated_at"
                 ]
             },
@@ -6960,6 +7192,49 @@
                     "full_name",
                     "institutional_email",
                     "member_type"
+                ]
+            },
+            "MembershipStats": {
+                "type": "object",
+                "properties": {
+                    "total": {
+                        "type": "integer"
+                    },
+                    "active": {
+                        "type": "integer"
+                    },
+                    "inactive": {
+                        "type": "integer"
+                    },
+                    "registered": {
+                        "type": "integer"
+                    },
+                    "account_inactive": {
+                        "type": "integer"
+                    },
+                    "pending_verification": {
+                        "type": "integer"
+                    },
+                    "not_registered": {
+                        "type": "integer"
+                    },
+                    "students": {
+                        "type": "integer"
+                    },
+                    "faculty": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "account_inactive",
+                    "active",
+                    "faculty",
+                    "inactive",
+                    "not_registered",
+                    "pending_verification",
+                    "registered",
+                    "students",
+                    "total"
                 ]
             },
             "MembershipStatusEnum": {
@@ -8647,6 +8922,16 @@
                     "password",
                     "ticket"
                 ]
+            },
+            "RegistrationStatusEnum": {
+                "enum": [
+                    "REGISTERED",
+                    "ACCOUNT_INACTIVE",
+                    "PENDING_VERIFICATION",
+                    "NOT_REGISTERED"
+                ],
+                "type": "string",
+                "description": "* `REGISTERED` - REGISTERED\n* `ACCOUNT_INACTIVE` - ACCOUNT_INACTIVE\n* `PENDING_VERIFICATION` - PENDING_VERIFICATION\n* `NOT_REGISTERED` - NOT_REGISTERED"
             },
             "RejectRequest": {
                 "type": "object",

@@ -46,6 +46,7 @@ frontend/
 | `/my-responses`, `/account` | signed in | Own surveys; profile, membership, accreditation requests (D-050: one pending/approved at a time; current request panel, confirmed withdrawal, history), withdrawal |
 | `/login`, `/register`, `/forgot-password` | everyone | Auth flows |
 | `/creator`, `/creator/surveys`, `/creator/surveys/new`, `/creator/surveys/:id`, `/creator/surveys/:id/results`, `/creator/results`, `/creator/organization` | creators | Surveyor workspace |
+| `/admin/memberships` (D-051) | administrators | Roster totals, registration status and filter, CSV template, import preview → confirm (optional reviewed updates) → summary, recent imports |
 | `/admin`, `/admin/surveys[/:id]`, `/admin/organizations[/:id]`, `/admin/accreditations`, `/admin/moderation`, `/admin/memberships`, `/admin/users`, `/admin/colleges`, `/admin/logs` | administrators | Administration |
 
 ## Authentication and CSRF (D-021)

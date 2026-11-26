@@ -173,6 +173,13 @@ ENDPOINTS = [
         },
     ),
     ep("admin-membership-detail", "delete", "/api/v1/admin/memberships/{record}/", ADMIN),
+    ep("admin-membership-stats", "get", "/api/v1/admin/memberships/stats/", ADMIN),
+    ep(
+        "admin-membership-import-template",
+        "get",
+        "/api/v1/admin/memberships/import-template/",
+        ADMIN,
+    ),
     ep(
         "admin-membership-import-csv",
         "post",

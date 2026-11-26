@@ -1,18 +1,18 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Upload } from "lucide-react";
+import { Download, Plus, Upload, UserCheck, Users, UserX } from "lucide-react";
 import { useState } from "react";
 
 import { adminApi } from "@/api/endpoints";
 import { ApiError, errorMessage } from "@/api/errors";
 import type { AdminUser, College, ImportResult, MembershipRecord } from "@/api/types";
 import { useAuth } from "@/auth/AuthProvider";
-import { PageHeader } from "@/components/layout/DashboardShell";
+import { MetricCard, PageHeader } from "@/components/layout/DashboardShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Alert, EmptyState, ErrorState, PageLoader } from "@/components/ui/Feedback";
 import { Checkbox, Field, Input, Select } from "@/components/ui/Form";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { FilterSelect, Pager, ReasonDialog, SearchBox, Table, Toolbar, cellClass, rowClass } from "./shared";
 
 // --- Membership records -------------------------------------------------------------------
@@ -191,91 +191,329 @@ function MembershipDialog({
   );
 }
 
-function ImportDialog({ onClose }: { onClose: () => void }) {
+const OUTCOME: Record<string, { label: string; tone: "green" | "blue" | "red" | "amber" | "gray" }> = {
+  NEW: { label: "new", tone: "green" },
+  UPDATE: { label: "update", tone: "blue" },
+  INVALID: { label: "invalid", tone: "red" },
+  CONFLICT: { label: "conflict", tone: "amber" },
+};
+
+const FIELD_LABEL: Record<string, string> = {
+  institutional_id: "university ID",
+  full_name: "name",
+  member_type: "member type",
+  college: "college",
+  year_level: "year level",
+  status: "status",
+  institutional_email: "email",
+  row: "row",
+};
+
+function rowDetail(r: ImportResult["rows"][number]): string {
+  if (r.changes) {
+    return Object.entries(r.changes)
+      .map(([f, c]) => `${FIELD_LABEL[f] ?? f}: ${String(c.from ?? "—")} → ${String(c.to ?? "—")}`)
+      .join("; ");
+  }
+  if (r.errors) {
+    return Object.entries(r.errors)
+      .map(([f, msgs]) => `${FIELD_LABEL[f] ?? f}: ${msgs.join(" ")}`)
+      .join("; ");
+  }
+  return "";
+}
+
+async function downloadTemplate() {
+  const text = await adminApi.membershipTemplate();
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "univox-membership-template.csv";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * D-051: choose a file → preview (nothing saved) → confirm → summary. Confirmation re-sends
+ * the same file with the preview's SHA-256; the server re-validates everything. Rows that
+ * differ from stored records are applied only when "Also apply updates" is ticked.
+ */
+export function ImportDialog({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
-  const [result, setResult] = useState<ImportResult | null>(null);
+  const [preview, setPreview] = useState<ImportResult | null>(null);
+  const [summary, setSummary] = useState<ImportResult | null>(null);
+  const [applyUpdates, setApplyUpdates] = useState(false);
+  const template = useMutation({ mutationFn: downloadTemplate });
   const run = useMutation({
-    mutationFn: (dryRun: boolean) => adminApi.importMemberships(file!, dryRun),
+    mutationFn: (confirm: boolean) =>
+      adminApi.importMemberships(file!, {
+        dryRun: !confirm,
+        applyUpdates: confirm && applyUpdates,
+        expectedSha256: confirm ? preview?.sha256 : undefined,
+      }),
     onSuccess: (r) => {
-      setResult(r);
-      if (!r.dry_run) void queryClient.invalidateQueries({ queryKey: ["admin-memberships"] });
+      if (r.dry_run) {
+        setPreview(r);
+        return;
+      }
+      setSummary(r);
+      void queryClient.invalidateQueries({ queryKey: ["admin-memberships"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin-membership-stats"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin-membership-imports"] });
     },
   });
+  const result = summary ?? preview;
+  const skipped = preview ? preview.rejected + preview.conflicts : 0;
+  const willWrite = preview ? preview.created + (applyUpdates ? preview.skipped_updates : 0) : 0;
+
   return (
     <Dialog
       open
       onClose={onClose}
       busy={run.isPending}
       title="Import membership records (CSV)"
-      description="Columns: institutional_email, full_name, member_type, college_code; optional institutional_id, year_level, status. Upsert by email. Check with a dry run first."
       size="lg"
       footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Close
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={!file}
-            loading={run.isPending && run.variables === true}
-            onClick={() => run.mutate(true)}
-          >
-            Dry run
-          </Button>
-          <Button
-            disabled={!file || !result?.dry_run || result.rejected > 0}
-            loading={run.isPending && run.variables === false}
-            onClick={() => run.mutate(false)}
-          >
-            Apply import
-          </Button>
-        </>
+        summary ? (
+          <Button onClick={onClose}>Done</Button>
+        ) : (
+          <>
+            <Button variant="secondary" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={!file}
+              loading={run.isPending && run.variables === false}
+              onClick={() => run.mutate(false)}
+            >
+              Preview
+            </Button>
+            <Button
+              disabled={!preview || willWrite === 0}
+              loading={run.isPending && run.variables === true}
+              onClick={() => run.mutate(true)}
+            >
+              Confirm import
+            </Button>
+          </>
+        )
       }
     >
-      <div className="space-y-4">
-        <input
-          type="file"
-          accept=".csv,text/csv"
-          aria-label="CSV file"
-          onChange={(e) => {
-            setFile(e.target.files?.[0] ?? null);
-            setResult(null);
-          }}
-          className="block text-sm"
-        />
+      <div className="space-y-4 text-sm">
+        <div className="space-y-2 text-ink-700">
+          <p>
+            Columns: <code>institutional_email</code>, <code>full_name</code>, <code>member_type</code>{" "}
+            (STUDENT or FACULTY), <code>college_code</code>; optional <code>institutional_id</code>,{" "}
+            <code>year_level</code> (students 1–6, empty for faculty) and <code>status</code> (ACTIVE or
+            INACTIVE). Save as UTF-8 CSV.
+          </p>
+          <p>
+            Imports only add: new members are created and identical rows skipped. Nobody missing from the file
+            is changed or deactivated, so a college&apos;s supplemental roster can be imported on its own.
+            Rows that differ from a stored record are shown for review and applied only if you choose to.
+            Members are recognised automatically once they verify their institutional email.
+          </p>
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={template.isPending}
+            onClick={() => template.mutate()}
+            icon={<Download aria-hidden className="size-4" />}
+          >
+            Download CSV template
+          </Button>
+          {template.isError && (
+            <Alert tone="error" live>
+              {errorMessage(template.error)}
+            </Alert>
+          )}
+        </div>
+        {!summary && (
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            aria-label="CSV file"
+            onChange={(e) => {
+              setFile(e.target.files?.[0] ?? null);
+              setPreview(null);
+              setApplyUpdates(false);
+              run.reset();
+            }}
+            className="block text-sm"
+          />
+        )}
         {run.isError && (
           <Alert tone="error" live>
             {errorMessage(run.error)}
           </Alert>
         )}
         {result && (
-          <div className="space-y-2 text-sm" role="status">
+          <div className="space-y-3" role="status">
             <p className="font-medium">
-              {result.dry_run ? "Dry run (nothing saved)" : "Import applied"}: {result.total_rows} rows
+              {summary
+                ? `Import complete: ${summary.total_rows} rows processed`
+                : `Preview (nothing saved yet): ${result.total_rows} rows`}
             </p>
-            <p>
-              Created {result.created} · Updated {result.updated} · Unchanged {result.unchanged} · Rejected{" "}
-              {result.rejected}
-            </p>
-            {result.errors.length > 0 && (
-              <ul className="max-h-48 list-disc overflow-y-auto pl-5 text-red-800">
-                {(result.errors as { row?: number; institutional_email?: string; errors?: unknown }[]).map(
-                  (e, i) => (
-                    <li key={i}>
-                      Row {e.row}: {e.institutional_email} — {JSON.stringify(e.errors)}
-                    </li>
-                  ),
-                )}
-              </ul>
+            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {[
+                ["New", result.created],
+                [
+                  summary ? "Updated" : "Differ from records",
+                  summary ? summary.updated : result.skipped_updates,
+                ],
+                ["Unchanged", result.unchanged],
+                ["Invalid", result.rejected],
+                ["Conflicts", result.conflicts],
+                ...(summary ? ([["Updates not applied", summary.skipped_updates]] as const) : []),
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-lg border border-mist-200 px-3 py-2">
+                  <dt className="text-xs text-ink-500">{label}</dt>
+                  <dd className="text-lg font-semibold">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            {result.rows.length > 0 && (
+              <div className="max-h-64 overflow-y-auto rounded-lg border border-mist-200">
+                <table className="w-full text-left text-xs">
+                  <caption className="sr-only">Row results</caption>
+                  <thead className="sticky top-0 bg-mist-50">
+                    <tr>
+                      <th scope="col" className="px-2 py-1.5">
+                        Row
+                      </th>
+                      <th scope="col" className="px-2 py-1.5">
+                        Email
+                      </th>
+                      <th scope="col" className="px-2 py-1.5">
+                        Result
+                      </th>
+                      <th scope="col" className="px-2 py-1.5">
+                        Details
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-mist-200">
+                    {result.rows.map((r) => (
+                      <tr key={r.row}>
+                        <td className="px-2 py-1.5 tabular-nums">{r.row}</td>
+                        <td className="px-2 py-1.5 break-all">{r.institutional_email}</td>
+                        <td className="px-2 py-1.5">
+                          <Badge tone={OUTCOME[r.outcome]?.tone ?? "gray"}>
+                            {OUTCOME[r.outcome]?.label ?? r.outcome}
+                          </Badge>
+                        </td>
+                        <td className="px-2 py-1.5">{rowDetail(r)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
-            {result.dry_run && result.rejected > 0 && (
-              <p className="text-amber-800">Fix rejected rows before applying, or they will be skipped.</p>
+            {result.rows_truncated && (
+              <p className="text-xs text-ink-500">Only the first {result.rows.length} rows are listed.</p>
+            )}
+            {preview && !summary && (
+              <>
+                {preview.skipped_updates > 0 && (
+                  <Checkbox
+                    label={`Also apply the ${preview.skipped_updates} proposed update${preview.skipped_updates === 1 ? "" : "s"} shown above`}
+                    hint="Leave unticked to add new members only. Changed university IDs are never applied here; edit those records by hand."
+                    checked={applyUpdates}
+                    onChange={(e) => setApplyUpdates(e.target.checked)}
+                  />
+                )}
+                {skipped > 0 && (
+                  <Alert tone="warning">
+                    {skipped} invalid or conflicting row{skipped === 1 ? "" : "s"} will be skipped. Fix them
+                    in the file and import it again later; already imported rows are not duplicated.
+                  </Alert>
+                )}
+                {willWrite === 0 && (
+                  <p className="text-ink-500">Nothing to import: every valid row is already on record.</p>
+                )}
+              </>
             )}
           </div>
         )}
       </div>
     </Dialog>
+  );
+}
+
+const REGISTRATION: Record<string, { label: string; tone: "green" | "amber" | "gray" | "red" }> = {
+  REGISTERED: { label: "registered", tone: "green" },
+  PENDING_VERIFICATION: { label: "awaiting email verification", tone: "amber" },
+  ACCOUNT_INACTIVE: { label: "account inactive", tone: "red" },
+  NOT_REGISTERED: { label: "not registered", tone: "gray" },
+};
+
+function RosterStats() {
+  const { viewerKey } = useAuth();
+  const stats = useQuery({
+    queryKey: ["admin-membership-stats", viewerKey],
+    queryFn: () => adminApi.membershipStats(),
+  });
+  if (stats.isError) return <ErrorState error={stats.error} onRetry={() => stats.refetch()} />;
+  const s = stats.data;
+  const v = (n: number | undefined) => (n === undefined ? "…" : n.toLocaleString());
+  return (
+    <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-busy={stats.isPending}>
+      <MetricCard icon={<Users />} value={v(s?.total)} label="Membership records" tone="green" />
+      <MetricCard icon={<UserCheck />} value={v(s?.registered)} label="Registered (verified)" tone="blue" />
+      <MetricCard
+        icon={<UserX />}
+        value={v(s && s.not_registered + s.pending_verification)}
+        label="Not yet registered"
+        tone="amber"
+      />
+      <MetricCard
+        icon={<Users />}
+        value={s ? `${s.active.toLocaleString()} / ${s.inactive.toLocaleString()}` : "…"}
+        label="Active / inactive"
+        tone="violet"
+      />
+    </div>
+  );
+}
+
+function ImportHistory() {
+  const { viewerKey } = useAuth();
+  const history = useQuery({
+    queryKey: ["admin-membership-imports", viewerKey],
+    queryFn: () => adminApi.auditEvents({ action: "membership.import_applied", page_size: 5 }),
+  });
+  return (
+    <section className="panel mt-6 p-4" aria-labelledby="import-history-h">
+      <h2 id="import-history-h" className="font-semibold">
+        Recent imports
+      </h2>
+      {history.isPending && <PageLoader label="Loading import history" />}
+      {history.isError && <ErrorState error={history.error} onRetry={() => history.refetch()} />}
+      {history.data && history.data.results.length === 0 && (
+        <p className="mt-2 text-sm text-ink-500">No imports yet.</p>
+      )}
+      {history.data && history.data.results.length > 0 && (
+        <ul className="mt-2 divide-y divide-mist-200 text-sm">
+          {history.data.results.map((e) => {
+            const p = (e.payload ?? {}) as Record<string, number | string | boolean | undefined>;
+            return (
+              <li key={e.id} className="flex flex-wrap justify-between gap-2 py-2">
+                <span>
+                  {formatDateTime(e.occurred_at)}
+                  {p.outcome === "applied_with_skips" && " · some rows skipped"}
+                </span>
+                <span className="text-ink-700">
+                  {p.created ?? 0} new · {p.updated ?? 0} updated · {p.unchanged ?? 0} unchanged ·{" "}
+                  {Number(p.rejected ?? 0) + Number(p.conflicts ?? 0)} skipped
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -286,6 +524,7 @@ export function MembershipsPage() {
   const [memberType, setMemberType] = useState("");
   const [status, setStatus] = useState("");
   const [college, setCollege] = useState("");
+  const [registration, setRegistration] = useState("");
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<MembershipRecord | "new" | null>(null);
   const [importing, setImporting] = useState(false);
@@ -295,9 +534,17 @@ export function MembershipsPage() {
     queryFn: () => adminApi.colleges({ page_size: 100 }),
   });
   const query = useQuery({
-    queryKey: ["admin-memberships", viewerKey, search, memberType, status, college, page],
+    queryKey: ["admin-memberships", viewerKey, search, memberType, status, college, registration, page],
     queryFn: () =>
-      adminApi.memberships({ search, member_type: memberType, status, college, page, page_size: 20 }),
+      adminApi.memberships({
+        search,
+        member_type: memberType,
+        status,
+        college,
+        registration,
+        page,
+        page_size: 20,
+      }),
     placeholderData: keepPreviousData,
   });
   const del = useMutation({
@@ -305,6 +552,7 @@ export function MembershipsPage() {
     onSuccess: () => {
       setDeleting(null);
       void queryClient.invalidateQueries({ queryKey: ["admin-memberships"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin-membership-stats"] });
     },
   });
   const collegeList = colleges.data?.results ?? [];
@@ -312,7 +560,7 @@ export function MembershipsPage() {
     <>
       <PageHeader
         title="Membership records"
-        subtitle="The authoritative source for eligibility: member type, college and year level."
+        subtitle="The authoritative source for eligibility: member type, college and year level. Members are recognised automatically when they verify their institutional email."
         actions={
           <div className="flex gap-2">
             <Button
@@ -333,6 +581,7 @@ export function MembershipsPage() {
           </div>
         }
       />
+      <RosterStats />
       <Toolbar>
         <SearchBox
           label="Search email, name or ID"
@@ -380,31 +629,51 @@ export function MembershipsPage() {
             { value: "INACTIVE", label: "Inactive" },
           ]}
         />
+        <FilterSelect
+          label="Registration"
+          value={registration}
+          onChange={(v) => {
+            setRegistration(v);
+            setPage(1);
+          }}
+          options={[
+            { value: "", label: "Any registration" },
+            { value: "REGISTERED", label: "Registered" },
+            { value: "NOT_REGISTERED", label: "Not registered" },
+            { value: "PENDING_VERIFICATION", label: "Awaiting verification" },
+            { value: "ACCOUNT_INACTIVE", label: "Account inactive" },
+          ]}
+        />
       </Toolbar>
       {query.isPending && <PageLoader />}
       {query.isError && <ErrorState error={query.error} onRetry={() => query.refetch()} />}
-      {query.data && query.data.results.length === 0 && <EmptyState title="No records" />}
+      {query.data && query.data.results.length === 0 && (
+        <EmptyState title="No records">
+          Import a roster CSV or add a record, or change the filters.
+        </EmptyState>
+      )}
       {query.data && query.data.results.length > 0 && (
-        <Table caption="Membership records" head={["Name", "Email", "Type", "College", "Year", "Status", ""]}>
+        <Table
+          caption="Membership records"
+          head={["Name", "Email", "Type", "College", "Year", "Status", "Registration", ""]}
+        >
           {query.data.results.map((m) => (
             <tr key={m.id} className={rowClass}>
               <th scope="row" className={`${cellClass} font-medium`}>
                 {m.full_name}
               </th>
-              <td className={`${cellClass} text-xs`}>
-                {m.institutional_email}
-                {m.linked_account ? (
-                  <Badge tone="green" className="ml-2">
-                    linked
-                  </Badge>
-                ) : null}
-              </td>
+              <td className={`${cellClass} text-xs break-all`}>{m.institutional_email}</td>
               <td className={cellClass}>{m.member_type.toLowerCase()}</td>
               <td className={cellClass}>{String(m.college)}</td>
               <td className={cellClass}>{m.year_level ?? "—"}</td>
               <td className={cellClass}>
                 <Badge tone={m.status === "ACTIVE" ? "green" : "gray"}>
                   {(m.status ?? "").toLowerCase()}
+                </Badge>
+              </td>
+              <td className={cellClass}>
+                <Badge tone={REGISTRATION[m.registration_status]?.tone ?? "gray"}>
+                  {REGISTRATION[m.registration_status]?.label ?? m.registration_status}
                 </Badge>
               </td>
               <td className={cellClass}>
@@ -422,6 +691,7 @@ export function MembershipsPage() {
         </Table>
       )}
       {query.data && <Pager page={page} count={query.data.count} pageSize={20} onPage={setPage} />}
+      <ImportHistory />
       {editing && (
         <MembershipDialog record={editing} colleges={collegeList} onClose={() => setEditing(null)} />
       )}

@@ -45,6 +45,7 @@ export type MaintenanceRun = S["MaintenanceRun"];
 export type AdminUser = S["AdminUser"];
 export type SurveyRemoval = S["SurveyRemoval"];
 export type ImportResult = S["ImportResult"];
+export type MembershipStats = S["MembershipStats"];
 export type RemovalCategory = S["RemovalCategoryEnum"];
 export type RejectionReason = S["RejectionReasonEnum"];
 export type MemberType = S["MemberTypeEnum"];

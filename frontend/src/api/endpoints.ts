@@ -19,6 +19,7 @@ import type {
   GeneratedSurvey,
   CreatorTextItem,
   ImportResult,
+  MembershipStats,
   MaintenanceRun,
   Me,
   MembershipRecord,
@@ -215,12 +216,24 @@ export const adminApi = {
   updateMembership: (id: string, body: Partial<MembershipRecord>) =>
     api<MembershipRecord>(`${ad}/memberships/${enc(id)}/`, { method: "PATCH", body }),
   deleteMembership: (id: string) => api<void>(`${ad}/memberships/${enc(id)}/`, { method: "DELETE" }),
-  importMemberships: (file: File, dryRun: boolean) => {
+  importMemberships: (
+    file: File,
+    {
+      dryRun,
+      applyUpdates = false,
+      expectedSha256,
+    }: { dryRun: boolean; applyUpdates?: boolean; expectedSha256?: string },
+  ) => {
     const form = new FormData();
     form.append("file", file);
     form.append("dry_run", dryRun ? "true" : "false");
+    form.append("apply_updates", applyUpdates ? "true" : "false");
+    if (expectedSha256) form.append("expected_sha256", expectedSha256);
     return api<ImportResult>(`${ad}/memberships/import/`, { method: "POST", form });
   },
+  membershipStats: () => api<MembershipStats>(`${ad}/memberships/stats/`),
+  membershipTemplate: () =>
+    api<string>(`${ad}/memberships/import-template/`, { headers: { Accept: "text/csv" } }),
 
   users: (query: Query = {}) => api<Page<AdminUser>>(`${ad}/users/`, { query }),
   grantAdmin: (id: string, reason: string) =>
