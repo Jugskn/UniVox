@@ -266,6 +266,9 @@ REST_FRAMEWORK = {
         # Phase 5: GENES generation calls per creator account (free-tier quota is small).
         "maintenance_trigger": env("UNIVOX_THROTTLE_MAINTENANCE_TRIGGER", "60/hour"),
         "genes_user": env("UNIVOX_THROTTLE_GENES_USER", "10/hour"),
+        # D-050: accreditation request submissions (rolling hour).
+        "accreditation_user": env("UNIVOX_THROTTLE_ACCREDITATION_USER", "5/hour"),
+        "accreditation_ip": env("UNIVOX_THROTTLE_ACCREDITATION_IP", "30/hour"),
     },
     "NUM_PROXIES": env_int("UNIVOX_NUM_PROXIES", 0) or None,
     "TEST_REQUEST_DEFAULT_FORMAT": "json",

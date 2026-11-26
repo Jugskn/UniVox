@@ -79,9 +79,9 @@ Over-limit requests still answer 202, but nothing is sent.
 | GET | `/organizations/{id}/` | Verified | |
 | GET | `/organizations/{id}/representatives/` | Creator(org) | The organization's active creators: `id, display_name, role, start_at` only. |
 | GET | `/accreditation-requests/` | Member | **Your own** requests. `?status=`. |
-| POST | `/accreditation-requests/` | Member | `{proposed_name, proposed_acronym?, description?, reference_number}` → 201. 409 if a pending request for the name, or a live request with the reference number, exists. 400 if the organization is already accredited. A request naming a revoked organization re-accredits it. |
+| POST | `/accreditation-requests/` | Member | `{proposed_name, proposed_acronym?, description?, reference_number}` → 201. **D-050:** 409 `accreditation_request_exists` if the account already holds a PENDING or APPROVED request (any name or reference; an approved request keeps blocking after revocation). 429 `throttled` past 5 attempts per rolling hour per account (`UNIVOX_THROTTLE_ACCREDITATION_USER`) or 30 per IP (`UNIVOX_THROTTLE_ACCREDITATION_IP`). 409 if a pending request for the name, or a live request with the reference number, exists. 400 if the organization is already accredited. A request naming a revoked organization re-accredits it. |
 | GET | `/accreditation-requests/{id}/` | Member | Own requests only (others → 404). The reviewer's identity is not shown. |
-| POST | `/accreditation-requests/{id}/withdraw/` | Member | Pending own requests only (409 otherwise). |
+| POST | `/accreditation-requests/{id}/withdraw/` | Member | Pending own requests only (409 otherwise; others' → 404). Sets `WITHDRAWN` + `withdrawn_at`, audited `accreditation.withdrawn`; organizations and creator access are untouched. Row-locked against a simultaneous approve/reject (one wins, the other gets 409). Not throttled. |
 
 ### Administration (`/admin/`, Admin only)
 

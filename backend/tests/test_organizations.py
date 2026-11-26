@@ -121,9 +121,9 @@ def test_duplicate_pending_requests_rejected(client_for, member, make_user):
     assert AccreditationRequest.objects.count() == 1
 
 
-def test_cannot_request_already_accredited_org(client_for, member, admin):
+def test_cannot_request_already_accredited_org(client_for, member, admin, make_user):
     accredited_org(client_for, member, admin)
-    again = submit(client_for(member), ref="ACC-NEW")
+    again = submit(client_for(make_user()), ref="ACC-NEW")
     assert again.status_code == 400
 
 
@@ -254,10 +254,11 @@ def test_revocation_ends_creator_access_and_keeps_history(client_for, member, ad
     )
 
 
-def test_reaccreditation_of_revoked_org(client_for, member, admin):
+def test_reaccreditation_of_revoked_org(client_for, member, admin, make_user):
     org = accredited_org(client_for, member, admin)
     client_for(admin).post(f"{ADMIN_ORGS}{org.pk}/revoke-accreditation/", {"reason": "Lapsed"})
-    renewal = submit(client_for(member), ref="ACC-2027-001")
+    # D-050: the original requester's approved request still blocks; a new officer renews.
+    renewal = submit(client_for(make_user()), ref="ACC-2027-001")
     assert renewal.status_code == 201
     assert renewal.json()["organization"] == str(org.pk)
     assert approve(client_for(admin), renewal.json()["id"]).status_code == 200
@@ -270,7 +271,7 @@ def test_reaccreditation_of_revoked_org(client_for, member, admin):
 
 def test_creator_sees_only_own_organization_team(client_for, member, admin, make_user):
     org = accredited_org(client_for, member, admin)
-    other_org = accredited_org(client_for, member, admin, name="Chess Club", ref="ACC-CHESS")
+    other_org = accredited_org(client_for, make_user(), admin, name="Chess Club", ref="ACC-CHESS")
     client_for(admin).post(
         f"{ADMIN_ORGS}{org.pk}/representatives/", {"user": str(member.pk), "reason": "x"}
     )

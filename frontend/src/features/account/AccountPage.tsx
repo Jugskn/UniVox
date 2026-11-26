@@ -9,7 +9,8 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 
 import { authApi, orgApi } from "@/api/endpoints";
-import { ApiError, errorMessage } from "@/api/errors";
+import { ApiError, errorMessage, isApiError } from "@/api/errors";
+import type { AccreditationRequest } from "@/api/types";
 import { useAuth } from "@/auth/AuthProvider";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -177,76 +178,177 @@ export function AccountPage() {
 }
 
 const REQUEST_TONE = { PENDING: "amber", APPROVED: "green", REJECTED: "red", WITHDRAWN: "gray" } as const;
+const REQUEST_LABEL: Record<string, string> = {
+  PENDING: "Pending review",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+  WITHDRAWN: "Withdrawn",
+};
 
-function AccreditationRequests() {
+/**
+ * D-050: an account may hold one pending or approved request at a time (the API enforces it;
+ * this only mirrors it). Rejected and withdrawn requests stay listed and do not block.
+ */
+export function AccreditationRequests() {
   const { viewerKey } = useAuth();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState<AccreditationRequest | null>(null);
   const list = useQuery({
     queryKey: ["my-accreditation-requests", viewerKey],
     queryFn: () => orgApi.myRequests({ page_size: 50 }),
   });
   const withdraw = useMutation({
     mutationFn: (id: string) => orgApi.withdrawRequest(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["my-accreditation-requests"] }),
+    onSuccess: () => setConfirming(null),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["my-accreditation-requests"] }),
   });
+  const requests = list.data?.results ?? [];
+  const blocking = requests.find((r) => r.status === "PENDING" || r.status === "APPROVED");
+  const history = requests.filter((r) => r !== blocking);
+
   return (
     <section className="panel space-y-3 p-5" aria-labelledby="accr-h">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="accr-h" className="flex items-center gap-2 font-semibold">
           <ShieldCheck aria-hidden className="size-5 text-leaf-700" /> Organization accreditation requests
         </h2>
-        <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
-          Request accreditation
-        </Button>
+        {list.isSuccess && !blocking && (
+          <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
+            {requests.length ? "Submit a new request" : "Request accreditation"}
+          </Button>
+        )}
       </div>
       <p className="text-xs text-ink-500">
-        Request accreditation for a university organization with its official reference number. Approval
-        accredits the organization; creator access is assigned separately by an administrator.
+        Request accreditation for a university organization with its official reference number. An
+        administrator checks it before approving; creator access is assigned separately. You can have one
+        pending or approved request at a time.
       </p>
-      {list.isPending && <Spinner />}
+      {list.isPending && <Spinner label="Loading your requests" />}
       {list.isError && <ErrorState error={list.error} onRetry={() => list.refetch()} />}
-      {list.data && list.data.results.length === 0 && (
+      {list.isSuccess && requests.length === 0 && (
         <p className="text-sm text-ink-500">You have not made any requests.</p>
       )}
-      {list.data && list.data.results.length > 0 && (
-        <ul className="divide-y divide-mist-200 text-sm">
-          {list.data.results.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-              <div>
-                <p className="font-medium">
-                  {r.proposed_name}{" "}
-                  {r.proposed_acronym && <span className="text-ink-500">({r.proposed_acronym})</span>}
-                </p>
-                <p className="text-xs text-ink-500">
-                  Ref. {r.reference_number} · submitted {formatDate(r.submitted_at)}
-                  {r.decision_reason && ` · ${r.decision_reason}`}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge tone={REQUEST_TONE[r.status as keyof typeof REQUEST_TONE] ?? "gray"}>
-                  {r.status.toLowerCase()}
-                </Badge>
-                {r.status === "PENDING" && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    loading={withdraw.isPending && withdraw.variables === r.id}
-                    onClick={() => withdraw.mutate(r.id)}
-                  >
-                    Withdraw<span className="sr-only"> request for {r.proposed_name}</span>
-                  </Button>
+
+      {blocking && (
+        <div
+          className="rounded-xl border border-mist-200 bg-mist-50 p-4 text-sm"
+          aria-labelledby="accr-current-h"
+          role="group"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p id="accr-current-h" className="text-xs font-semibold tracking-wide text-ink-500 uppercase">
+                Current request
+              </p>
+              <p className="mt-1 font-medium">
+                {blocking.proposed_name}{" "}
+                {blocking.proposed_acronym && (
+                  <span className="text-ink-500">({blocking.proposed_acronym})</span>
                 )}
-              </div>
-            </li>
-          ))}
-        </ul>
+              </p>
+              <p className="text-xs text-ink-500">
+                Ref. {blocking.reference_number} · submitted {formatDate(blocking.submitted_at)}
+                {blocking.reviewed_at && ` · reviewed ${formatDate(blocking.reviewed_at)}`}
+              </p>
+            </div>
+            <Badge tone={REQUEST_TONE[blocking.status as keyof typeof REQUEST_TONE] ?? "gray"}>
+              {REQUEST_LABEL[blocking.status] ?? blocking.status}
+            </Badge>
+          </div>
+          {blocking.status === "PENDING" ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-ink-700">
+                An administrator will review it. You can't submit another request while this one is pending.
+              </p>
+              <Button size="sm" variant="ghost" onClick={() => setConfirming(blocking)}>
+                Withdraw request
+              </Button>
+            </div>
+          ) : (
+            <p className="mt-3 text-ink-700">
+              {blocking.decision_reason && <>Reviewer note: {blocking.decision_reason}. </>}
+              This account already has an approved accreditation request, so another request is not permitted.
+              Contact an administrator if your organization's situation has changed.
+            </p>
+          )}
+        </div>
       )}
-      {withdraw.isError && (
-        <Alert tone="error" live>
-          {errorMessage(withdraw.error)}
-        </Alert>
+
+      {history.length > 0 && (
+        <div>
+          <h3 className="text-xs font-semibold tracking-wide text-ink-500 uppercase">
+            {blocking ? "Earlier requests" : "Previous requests"}
+          </h3>
+          <ul className="divide-y divide-mist-200 text-sm">
+            {history.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                <div>
+                  <p className="font-medium">
+                    {r.proposed_name}{" "}
+                    {r.proposed_acronym && <span className="text-ink-500">({r.proposed_acronym})</span>}
+                  </p>
+                  <p className="text-xs text-ink-500">
+                    Ref. {r.reference_number} · submitted {formatDate(r.submitted_at)}
+                    {r.status === "WITHDRAWN" &&
+                      r.withdrawn_at &&
+                      ` · withdrawn ${formatDate(r.withdrawn_at)}`}
+                    {r.status === "REJECTED" && r.reviewed_at && ` · reviewed ${formatDate(r.reviewed_at)}`}
+                    {r.decision_reason && ` · ${r.decision_reason}`}
+                  </p>
+                </div>
+                <Badge tone={REQUEST_TONE[r.status as keyof typeof REQUEST_TONE] ?? "gray"}>
+                  {REQUEST_LABEL[r.status] ?? r.status}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
+
+      <Dialog
+        open={confirming !== null}
+        onClose={() => {
+          setConfirming(null);
+          withdraw.reset();
+        }}
+        busy={withdraw.isPending}
+        size="sm"
+        title="Withdraw this accreditation request?"
+        description={
+          confirming
+            ? `${confirming.proposed_name} (ref. ${confirming.reference_number}) will no longer be reviewed. It stays in your history, and you can submit a new request afterwards.`
+            : undefined
+        }
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setConfirming(null);
+                withdraw.reset();
+              }}
+            >
+              Keep request
+            </Button>
+            <Button
+              variant="danger"
+              loading={withdraw.isPending}
+              onClick={() => confirming && withdraw.mutate(confirming.id)}
+            >
+              Withdraw request
+            </Button>
+          </>
+        }
+      >
+        {withdraw.isError ? (
+          <Alert tone="error" live>
+            {errorMessage(withdraw.error)}
+          </Alert>
+        ) : (
+          <p className="text-sm text-ink-700">Your organizations and any creator access are not affected.</p>
+        )}
+      </Dialog>
       <NewRequestDialog open={open} onClose={() => setOpen(false)} />
     </section>
   );
@@ -262,6 +364,12 @@ function NewRequestDialog({ open, onClose }: { open: boolean; onClose: () => voi
   });
   const create = useMutation({
     mutationFn: () => orgApi.createRequest(values),
+    onError: (error) => {
+      // Another tab or device already holds a blocking request: show it.
+      if (isApiError(error, "accreditation_request_exists")) {
+        void queryClient.invalidateQueries({ queryKey: ["my-accreditation-requests"] });
+      }
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["my-accreditation-requests"] });
       setValues({ proposed_name: "", proposed_acronym: "", description: "", reference_number: "" });

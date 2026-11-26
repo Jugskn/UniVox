@@ -85,8 +85,13 @@ export function AccreditationRequestsPage() {
               <td className={`${cellClass} text-xs text-ink-500`}>{formatDate(r.submitted_at)}</td>
               <td className={cellClass}>
                 <Badge tone={REQ_TONE[r.status as keyof typeof REQ_TONE] ?? "gray"}>
-                  {r.status.toLowerCase()}
+                  {r.status === "WITHDRAWN" ? "withdrawn by requester" : r.status.toLowerCase()}
                 </Badge>
+                {r.status === "WITHDRAWN" && r.withdrawn_at && (
+                  <p className="mt-1 text-xs text-ink-500">
+                    Withdrawn {formatDate(r.withdrawn_at)}; no review needed.
+                  </p>
+                )}
                 {r.decision_reason && <p className="mt-1 text-xs text-ink-500">{r.decision_reason}</p>}
               </td>
               <td className={cellClass}>

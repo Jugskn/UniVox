@@ -64,6 +64,14 @@ class AccreditationRequestStatus(models.TextChoices):
     WITHDRAWN = "WITHDRAWN", "Withdrawn by requester"
 
 
+#: Statuses that stop the requester from submitting another request (D-050). An approved
+#: request keeps blocking even after the organization's accreditation is revoked.
+BLOCKING_REQUEST_STATUSES = (
+    AccreditationRequestStatus.PENDING,
+    AccreditationRequestStatus.APPROVED,
+)
+
+
 class AccreditationRequest(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     # Set when the request re-accredits an existing organization, or once approved.
@@ -98,6 +106,12 @@ class AccreditationRequest(models.Model):
         ordering = ["-submitted_at"]
         indexes = [models.Index(fields=["status", "submitted_at"])]
         constraints = [
+            # D-050: at most one pending-or-approved request per account.
+            models.UniqueConstraint(
+                fields=["requested_by"],
+                condition=Q(status__in=BLOCKING_REQUEST_STATUSES),
+                name="accreditation_one_blocking_per_account",
+            ),
             # One pending request per organization name.
             models.UniqueConstraint(
                 Lower("proposed_name"),

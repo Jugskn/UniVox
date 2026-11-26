@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from django.apps import apps
+from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
@@ -12,6 +13,7 @@ from apps.common.exceptions import BusinessRuleError, ConflictError
 from apps.memberships.eligibility import get_verified_attributes
 
 from .models import (
+    BLOCKING_REQUEST_STATUSES,
     AccreditationRequest,
     AccreditationRequestStatus,
     Organization,
@@ -38,12 +40,43 @@ def _locked_pending(request_id) -> AccreditationRequest:
     return req
 
 
+class AccreditationRequestExists(ConflictError):
+    default_code = "accreditation_request_exists"
+
+
+def _blocking_conflict(blocking: AccreditationRequest) -> AccreditationRequestExists:
+    if blocking.status == AccreditationRequestStatus.PENDING:
+        return AccreditationRequestExists(
+            "You already have a pending accreditation request. Wait for the review, or "
+            "withdraw it before submitting another."
+        )
+    return AccreditationRequestExists(
+        "Your account already has an approved accreditation request, so another request "
+        "is not permitted. Contact an administrator if your organization's situation changed."
+    )
+
+
 def submit_request(*, user, data: dict, http_request=None) -> AccreditationRequest:
-    existing = Organization.objects.filter(name__iexact=data["proposed_name"]).first()
-    if existing is not None and existing.is_accredited:
-        raise BusinessRuleError("This organization is already accredited.")
+    """D-050: one blocking (pending or approved) request per account, whatever the name or
+    reference number. Rejected and withdrawn requests stay in history and do not block.
+    The account row is locked so two simultaneous submissions are serialized; the partial
+    unique constraint ``accreditation_one_blocking_per_account`` is the backstop."""
+    User = get_user_model()
     try:
         with transaction.atomic():
+            User.objects.select_for_update().only("pk").get(pk=user.pk)
+            blocking = (
+                AccreditationRequest.objects.filter(
+                    requested_by=user, status__in=BLOCKING_REQUEST_STATUSES
+                )
+                .order_by("-submitted_at")
+                .first()
+            )
+            if blocking is not None:
+                raise _blocking_conflict(blocking)
+            existing = Organization.objects.filter(name__iexact=data["proposed_name"]).first()
+            if existing is not None and existing.is_accredited:
+                raise BusinessRuleError("This organization is already accredited.")
             req = AccreditationRequest.objects.create(
                 requested_by=user, organization=existing, **data
             )
@@ -55,6 +88,10 @@ def submit_request(*, user, data: dict, http_request=None) -> AccreditationReque
                 payload={"reaccreditation": existing is not None},
             )
     except IntegrityError as exc:
+        if "accreditation_one_blocking_per_account" in str(exc):
+            raise AccreditationRequestExists(
+                "You already have a pending or approved accreditation request."
+            ) from exc
         raise ConflictError(
             "A pending request for this organization, or a live request with this "
             "reference number, already exists."

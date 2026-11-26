@@ -6,6 +6,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
+from apps.accounts.throttles import IPScopedThrottle, UserScopedThrottle
 from apps.common.permissions import HasActiveMembership, IsAdministrator, IsVerifiedUser
 
 from . import services
@@ -41,6 +42,21 @@ def _reason(request) -> str:
 
 
 # --- Member-facing ------------------------------------------------------------------
+
+
+class AccreditationUserThrottle(UserScopedThrottle):
+    """D-050: submission attempts per account (rolling hour, default 5)."""
+
+    scope_attr = "throttle_user_scope"
+
+
+class AccreditationIPThrottle(IPScopedThrottle):
+    """Submission attempts per client IP (keyed by IP even for signed-in callers)."""
+
+    scope_attr = "throttle_ip_scope"
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
 
 
 @extend_schema_view(list=extend_schema(tags=ORG_TAGS), retrieve=extend_schema(tags=ORG_TAGS))
@@ -86,6 +102,14 @@ class AccreditationRequestViewSet(
     permission_classes = [HasActiveMembership]
     filterset_fields = ["status"]
     ordering_fields = ["submitted_at"]
+    throttle_user_scope = "accreditation_user"
+    throttle_ip_scope = "accreditation_ip"
+
+    def get_throttles(self):
+        # Only submissions are throttled; reading and withdrawing are not.
+        if self.action == "create":
+            return [AccreditationUserThrottle(), AccreditationIPThrottle()]
+        return []
 
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):  # OpenAPI generation, no real user
