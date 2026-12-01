@@ -1,12 +1,14 @@
 /**
  * Branded start-up screen shown while the session check waits for the backend (D-048).
  * A fast backend never shows the wake-up copy: it appears only after a failed attempt or
- * a slow first answer.
+ * a slow first answer. After the retry window it keeps checking on its own for a while
+ * (`api/resume.ts`, D-053) and says so; Try again is always offered.
  */
 import { Loader2, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { isTransient } from "@/api/errors";
+import { useResuming } from "@/api/resume";
 import { LogoMark } from "@/components/brand/Logo";
 import { buttonClass } from "@/components/ui/Button";
 
@@ -35,6 +37,7 @@ export function StartupScreen({
   onRetry?: () => void;
 }) {
   const slow = useSlow(!failed);
+  const resuming = useResuming();
   const showWaking = !failed && (waking || slow);
 
   return (
@@ -47,9 +50,11 @@ export function StartupScreen({
               {isTransient(error) ? "UniVox is taking longer than usual" : "We couldn't load UniVox"}
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-white/75">
-              {isTransient(error)
-                ? "The server didn't respond in time. Check your connection, then try again."
-                : "Something went wrong while starting up. Please try again."}
+              {!isTransient(error)
+                ? "Something went wrong while starting up. Please try again."
+                : resuming
+                  ? "Services can take a little longer to start after a period of inactivity. We'll keep checking and continue automatically, or you can try again now."
+                  : "The server didn't respond in time. Check your connection, then try again."}
             </p>
             {onRetry && (
               <button type="button" onClick={onRetry} className={buttonClass("primary", "md", "mt-5")}>
@@ -65,8 +70,8 @@ export function StartupScreen({
               <>
                 <h1 className="mt-3 font-display text-xl font-semibold">Getting UniVox ready…</h1>
                 <p className="mt-2 text-sm leading-relaxed text-white/75">
-                  Our server naps when it hasn't been used for a while. Waking it up can take up to a minute;
-                  this page will load on its own.
+                  Services may take a moment to become available after a period of inactivity. This page will
+                  continue on its own.
                 </p>
               </>
             ) : (

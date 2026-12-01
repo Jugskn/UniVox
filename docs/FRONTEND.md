@@ -202,8 +202,8 @@ Render Free sleeps after 15 idle minutes. `api/recovery.ts` + `api/client.ts`:
   520–524, the proxy's `upstream_unavailable`). Never 4xx or Django's own 500.
 - **Reads (GET)** have a per-attempt timeout (30 s, never past the window). Queries retry
   transient failures with jittered backoff (≈1, 2, 4, 8, then every 10 s) inside **one shared
-  100 s window** measured from the start of the first failed request; then they stop (no polling)
-  and show an error with **Try again**, which opens a fresh window. Other 5xx keep two retries;
+  100 s window** measured from the start of the first failed request; then they stop and show an
+  error with **Try again**, which opens a fresh window (plus the bounded automatic resume, D-053). Other 5xx keep two retries;
   4xx never retry.
 - **Writes** (login, OTP, submissions, publish, withdraw, ...) are never timed out or replayed
   (`mutations.retry: false`); a transient failure shows "UniVox is starting up or briefly
@@ -216,6 +216,20 @@ Render Free sleeps after 15 idle minutes. `api/recovery.ts` + `api/client.ts`:
 - `PageLoader` switches to the same message while a read is recovering; `ErrorState` offers
   Try again for transient errors even where a page passed no retry handler.
 - WebSocket reconnection (`realtime/ResultsSocket.ts`) is unchanged.
+
+### Additions (D-053)
+
+- **`database_unavailable`** (Django's 503 when PostgreSQL cannot be reached, e.g. Neon waking) is
+  transient like `upstream_unavailable`. Structured application errors on gateway statuses (GENES
+  `genes_quota_exhausted`) still are not.
+- A **2xx HTML page** on an API call (a host's loading page) is transient, never returned as data.
+- **Automatic resume** (`api/resume.ts`): when a read gives up after the window, one shared probe
+  (`GET /health/ready`, no cookies) runs every 20 s while the tab is visible, for at most 5 min, and
+  immediately on tab-visible / `online`. On ready it resets the window and refetches only the
+  *active* queries that failed transiently (one `/auth/me`, no storm). It never touches mutations.
+  The failed start-up card says it keeps checking while the probe runs; Try again stays available.
+- Pages proxy: a non-JSON 5xx from upstream becomes `upstream_unavailable` (503); every 5xx is
+  `Cache-Control: no-store`; WebSocket 101 and all < 500 answers pass through untouched.
 
 ## Greeting hand (2026-11-26)
 

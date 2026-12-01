@@ -1,6 +1,6 @@
 # Render Blueprint for UniVox (Phase 7). NOT applied: provisioning needs owner approval.
-# Free plan only. Auto-deploy is OFF: the GitHub "Deploy" workflow triggers a deploy of the
-# exact commit whose CI run passed (owner-triggered workflow_dispatch; D-004, D-042). Secrets are `sync: false`: Render asks for
+# Free plan only. Render auto-deploy is OFF: the GitHub "Deploy" workflow triggers a deploy of the
+# exact commit whose CI run passed (automatically after green CI on main, or manually; D-004, D-042, D-052). Secrets are `sync: false`: Render asks for
 # them in the dashboard; they never live in Git. See docs/DEPLOYMENT.md.
 services:
   - type: web

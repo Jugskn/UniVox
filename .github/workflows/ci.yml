@@ -1,6 +1,6 @@
 # UniVox CI — backend (Phase 1) and frontend (Phase 4). Runs on a self-hosted runner (ITSD 85 requirement).
-# No deployment steps. A green run is the required gate for any future production deploy
-# (D-004); deploy wiring is decided in Phase 7.
+# No deployment steps here. A green push run on main triggers the Deploy workflow (D-052),
+# which re-verifies this run before releasing exactly the tested commit (D-004).
 #
 # Every step is a single docker/compose command, so it behaves the same under PowerShell
 # (Windows runner) and bash (Linux runner), and can be run by hand: see docs/CI.md.

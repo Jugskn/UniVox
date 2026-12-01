@@ -9,6 +9,7 @@
  * - Reads (GET) are abandoned after a bounded per-attempt timeout so a request hanging on a
  *   waking backend can be retried (recovery.ts, D-048). Every outcome is reported to the
  *   recovery tracker: transient (unreachable / edge 5xx) or reachable.
+ * - A 2xx HTML page (a host's loading page) is a transient failure, never data (D-053).
  * - A 401 notifies the auth layer, which clears protected state.
  */
 import { ApiError, isTransient, NetworkError } from "./errors";
@@ -99,6 +100,10 @@ async function parse(response: Response): Promise<unknown> {
   }
 }
 
+function isEdgePage(response: Response, payload: unknown): boolean {
+  return typeof payload === "string" && /text\/html/i.test(response.headers.get("content-type") ?? "");
+}
+
 function toApiError(status: number, payload: unknown): ApiError {
   const err = (
     payload as { error?: { code?: string; message?: string; details?: Record<string, unknown> } } | undefined
@@ -159,6 +164,13 @@ export async function api<T>(path: string, options: RequestOptions = {}, attempt
     callerSignal?.removeEventListener("abort", forwardAbort);
   }
 
+  if (response.ok && isEdgePage(response, payload)) {
+    // A 2xx HTML page is never a UniVox API answer (the API only renders JSON, CSV and
+    // files): it is an edge/loading page from a waking host. Treat it as transient instead of
+    // handing the HTML to the caller as data (D-053).
+    noteTransientFailure(started);
+    throw new ApiError(503, "upstream_unavailable", "Request failed.", {}, false);
+  }
   if (response.ok) {
     noteReachable();
     return payload as T;

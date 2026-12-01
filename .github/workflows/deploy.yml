@@ -1,13 +1,19 @@
-# UniVox production deploy (Phase 7, D-042). Owner-triggered only: Actions > Deploy > Run
-# workflow, with the FULL 40-character commit SHA to release. Compatible with private
-# repositories on GitHub Free (no environment reviewers, no branch protection needed).
+# UniVox production deploy (Phase 7, D-042; automatic since D-052).
 #
-# Gate: before anything is deployed, this workflow checks that
-#   1. the SHA is on `main`,
-#   2. the CI workflow has a successful `push` run on `main` for exactly that SHA.
+# Triggers
+#   - Automatic: runs when the CI workflow completes. Only a SUCCESSFUL CI run for a `push` to
+#     `main` in this repository deploys. Failed, cancelled and pull-request runs never do. The
+#     commit deployed is exactly the one CI tested (`workflow_run.head_sha`). `workflow_run`
+#     always uses this file as it is on the default branch, never a pull request's copy.
+#   - Manual (recovery / rollback): Actions > Deploy > Run workflow with a FULL 40-character SHA.
+#
+# Gate (both triggers): the SHA must be on `main` and have a successful CI `push` run on `main`.
+# Ordering: CI on main uses cancel-in-progress, so CI runs on main succeed in push order. This
+# workflow's concurrency group runs one deploy at a time. An automatic deploy is also skipped
+# when the running backend already contains a newer commit, so it never rolls production back.
 # Then it deploys that SHA to Render (deploy hook `ref`) and to Cloudflare Pages (built from a
-# checkout of that SHA), and confirms the running backend reports the same commit. Nothing
-# deploys automatically: Render auto-deploy is off and Pages has no Git integration.
+# checkout of that SHA), and confirms the running backend reports the same commit. Render
+# auto-deploy stays off and Pages has no Git integration: this workflow is the only deploy path.
 #
 # Secrets: RENDER_DEPLOY_HOOK_URL, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
 # Variables: PAGES_PROJECT (e.g. univox), PUBLIC_URL (e.g. https://univox.pages.dev),
@@ -16,6 +22,10 @@
 name: Deploy
 
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       sha:
@@ -27,17 +37,34 @@ permissions:
   contents: read
   actions: read
 
+# Only runs that may deploy share the production group (one at a time, never cancelled
+# mid-deploy). Every other run (CI failed or cancelled, pull-request CI) gets its own group,
+# because a skipped run that joined the shared group would cancel a deploy waiting there.
 concurrency:
-  group: deploy-production
+  group: >-
+    ${{ (github.event_name == 'workflow_dispatch' ||
+         (github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.head_repository.full_name == github.repository))
+        && 'deploy-production' || format('deploy-skipped-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
   deploy:
     name: Deploy a CI-verified commit
+    # Automatic runs: only a successful CI run of a push to main in this repository.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      SHA: ${{ inputs.sha }}
+      SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || github.event.workflow_run.head_sha }}
+      TRIGGER: ${{ github.event_name }}
       GH_TOKEN: ${{ github.token }}
       PUBLIC_URL: ${{ vars.PUBLIC_URL }}
       BACKEND_URL: ${{ vars.BACKEND_URL }}
@@ -47,11 +74,12 @@ jobs:
           printf '%s' "$SHA" | grep -Eq '^[0-9a-f]{40}$' || { echo "sha must be 40 lowercase hex characters"; exit 1; }
           test -n "$PUBLIC_URL" || { echo "Set the PUBLIC_URL repository variable"; exit 1; }
           printf '%s' "$BACKEND_URL" | grep -Eq '^https://[^/]+$' || { echo "Set the BACKEND_URL repository variable (https origin, no path)"; exit 1; }
+          echo "Trigger: $TRIGGER, commit: $SHA"
 
       - name: Check out exactly that commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.sha }}
+          ref: ${{ env.SHA }}
           fetch-depth: 0
 
       - name: Verify the checkout and that the commit is on main
@@ -65,14 +93,37 @@ jobs:
           test "$ok" -ge 1 || { echo "No successful CI push run on main for $SHA. Not deploying."; exit 1; }
           echo "CI verified for $SHA"
 
+      # A manual run may deliberately deploy an older commit (rollback). An automatic run may not.
+      - name: Skip a stale automatic deploy
+        id: guard
+        run: |
+          if [ "$TRIGGER" = "workflow_dispatch" ]; then echo "deploy=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # This request also wakes a sleeping backend, so it allows for a cold start.
+          live=$(curl -fsS --retry 8 --retry-delay 15 --retry-all-errors --max-time 30 "$BACKEND_URL/api/v1/health/live" 2>/dev/null | jq -r '.release // empty' || true)
+          tip=$(git rev-parse origin/main)
+          if [ -n "$live" ] && [ "$live" != "$SHA" ] && git cat-file -e "${live}^{commit}" 2>/dev/null \
+             && git merge-base --is-ancestor "$SHA" "$live"; then
+            echo "Production already runs $live, which contains $SHA. Skipping this older release."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$live" ] && [ "$SHA" != "$tip" ]; then
+            echo "Could not read the running release, and $SHA is no longer the tip of main ($tip)."
+            echo "Not deploying automatically. Use a manual run if this commit is still wanted."
+            exit 1
+          else
+            echo "Running release: ${live:-unknown}. Deploying $SHA."
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Deploy backend to Render (that commit only)
+        if: steps.guard.outputs.deploy == 'true'
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: curl -fsS -X POST --max-time 60 "${HOOK}&ref=${SHA}" > /dev/null
 
       - name: Wait until the running backend reports this commit
+        if: steps.guard.outputs.deploy == 'true'
         run: |
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             got=$(curl -fsS --max-time 30 "$BACKEND_URL/api/v1/health/live" 2>/dev/null | jq -r '.release // empty' || true)
             if [ "$got" = "$SHA" ]; then echo "Backend is running $SHA"; exit 0; fi
             sleep 15
@@ -80,6 +131,7 @@ jobs:
           echo "Backend did not report $SHA within 15 minutes"; exit 1
 
       - name: Build and deploy frontend to Cloudflare Pages (same commit)
+        if: steps.guard.outputs.deploy == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -91,4 +143,5 @@ jobs:
           npx --yes wrangler@4 pages deploy dist --project-name "$PAGES_PROJECT" --branch main --commit-hash "$SHA" --commit-dirty=false
 
       - name: Smoke test through the public origin (HTTPS, proxy, database)
+        if: steps.guard.outputs.deploy == 'true'
         run: curl -fsS --retry 6 --retry-delay 10 --retry-all-errors --max-time 60 "$PUBLIC_URL/api/v1/health/ready"

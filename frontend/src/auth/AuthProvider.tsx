@@ -11,6 +11,7 @@ import { refreshCsrf, setUnauthorizedHandler } from "@/api/client";
 import { authApi } from "@/api/endpoints";
 import { ApiError, isTransient } from "@/api/errors";
 import { resetRecovery, retryDelay, shouldRetry } from "@/api/recovery";
+import { installResume } from "@/api/resume";
 import type { Me } from "@/api/types";
 import { StartupScreen } from "@/components/ui/Startup";
 
@@ -70,6 +71,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     retryDelay,
   });
   const me = query.data ?? null;
+
+  // One shared readiness probe resumes reads that gave up during a long cold start (D-053).
+  useEffect(() => installResume(queryClient), [queryClient]);
 
   const dropProtected = useCallback(() => {
     queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "auth" });

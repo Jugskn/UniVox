@@ -101,6 +101,12 @@ DATABASES = {
         conn_health_checks=True,
     )
 }
+# Bound a stalled connection attempt (libpq waits for the OS TCP limit otherwise, ~2 min on
+# Linux). A timeout becomes a 503 `database_unavailable` that clients retry (D-053).
+if DATABASES["default"].get("ENGINE", "").endswith("postgresql"):
+    DATABASES["default"].setdefault("OPTIONS", {}).setdefault(
+        "connect_timeout", env_int("DJANGO_DB_CONNECT_TIMEOUT", 15)
+    )
 # Set only when the database sits on a private network that terminates TLS elsewhere.
 UNIVOX_DB_PRIVATE_NETWORK = env_bool("UNIVOX_DB_PRIVATE_NETWORK", False)
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

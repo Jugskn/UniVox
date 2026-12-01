@@ -45,17 +45,45 @@ export function buildUpstreamRequest(request, env) {
   });
 }
 
+const NO_STORE = "no-store";
+
+function unavailable(retryAfter) {
+  const headers = { "content-type": "application/json", "cache-control": NO_STORE };
+  if (retryAfter && /^\d{1,4}$/.test(retryAfter)) headers["retry-after"] = retryAfter;
+  return new Response(JSON.stringify({ error: { code: "upstream_unavailable" } }), { status: 503, headers });
+}
+
+/**
+ * Temporary failures must never be cached or mistaken for application answers (D-053).
+ * - A 5xx without a JSON body did not come from Django (every Django error is the JSON
+ *   envelope): it is Render's edge answering for a sleeping, waking or restarting service.
+ *   It becomes the same `upstream_unavailable` (503) the browser already treats as transient.
+ * - Django's own 5xx (JSON envelope, e.g. GENES `genes_quota_exhausted`, `database_unavailable`)
+ *   pass through unchanged apart from `Cache-Control: no-store`.
+ * - Everything below 500, including a WebSocket 101 with its socket, is returned untouched.
+ */
+export function finalizeResponse(response) {
+  if (response.status < 500) return response;
+  const type = response.headers.get("content-type") || "";
+  if (!type.toLowerCase().includes("application/json")) {
+    return unavailable(response.headers.get("retry-after"));
+  }
+  const out = new Response(response.body, response);
+  out.headers.set("cache-control", NO_STORE);
+  return out;
+}
+
 export async function proxy({ request, env }) {
   const upstream = buildUpstreamRequest(request, env);
   if (!upstream) return new Response("Not found", { status: 404 });
+  let response;
   try {
     // For a WebSocket upgrade the Upgrade headers travel with the request and the 101
     // response (with its socket) is returned unchanged.
-    return await fetch(upstream);
+    response = await fetch(upstream);
   } catch {
-    return new Response(JSON.stringify({ error: { code: "upstream_unavailable" } }), {
-      status: 502,
-      headers: { "content-type": "application/json", "cache-control": "no-store" },
-    });
+    // Unreachable upstream. Never retried here: the request may be a write.
+    return unavailable(null);
   }
+  return finalizeResponse(response);
 }

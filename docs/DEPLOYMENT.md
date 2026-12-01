@@ -16,7 +16,7 @@ Browser ──HTTPS/WSS──> Cloudflare Pages  (static React build + Pages Fun
                           └─> Render Key Value    (Channels layer, throttle cache)
                           └─> Mailjet HTTPS API   (OTP and recovery email; SMTP is blocked on Render Free)
 GitHub Actions: CI (self-hosted)
-GitHub Actions: Deploy (owner clicks Run workflow with a SHA; verifies CI for that SHA; Render hook + Pages upload)
+GitHub Actions: Deploy (automatic after a green CI push run on main, or Run workflow with a SHA; verifies CI for that SHA; Render hook + Pages upload; D-052)
 GitHub Actions: Maintenance (GitHub-hosted, hourly) ─> POST /api/v1/maintenance/run/
 ```
 
@@ -35,7 +35,7 @@ WebSocket Origin check keep working unchanged. The frontend already uses relativ
 | Render Key Value (free) | 25 MB, 50 connections, **no persistence**, data lost on restart/suspension. | Acceptable: it only holds throttle counters and in-flight notifications (D-022); never survey data. |
 | Neon (free) | 100 CU-hours per project per month, 1 GB storage per project, scale-to-zero after 5 min (fixed), direct connections capped (105 usable), no overage billing: at the cap compute suspends / writes fail. | Keep the DB mostly asleep (health probe `/live` never touches it; maintenance hourly). Covers are stored in this database, so 1 GB is shared by data and images (about 1.5 MiB max each). |
 | Mailjet (free) | 200 emails/day, 6,000/month (owner-confirmed in dashboard, 2026-11-25); no card; transactional **HTTPS API** (`POST /v3.1/send`, HTTP Basic). A single verified Gmail sender works, but mail landed in **spam** in the owner's test. | Accepted prototype limitation; see section 6. |
-| GitHub Free, private repo | Actions minutes are limited (2,000/month); **environment required reviewers and branch protection are not available** ([docs](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)). | Deploy is a manual `workflow_dispatch` that verifies CI itself; CI stays on the self-hosted runner (no minutes); Maintenance and Deploy use GitHub-hosted runners (about 720 + a few minutes/month). |
+| GitHub Free, private repo | Actions minutes are limited (2,000/month); **environment required reviewers and branch protection are not available** ([docs](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)). | Deploy runs automatically after green CI on `main` (`workflow_run`, D-052) and verifies CI itself; manual `workflow_dispatch` stays for recovery; CI stays on the self-hosted runner (no minutes); Maintenance and Deploy use GitHub-hosted runners (about 720 + a few minutes/month). |
 
 Not promised: uninterrupted real-time updates on the free tier (CLAUDE.md). While Render is
 asleep nobody receives live updates; the first returning user wakes it.
@@ -52,7 +52,7 @@ asleep nobody receives live updates; the first returning user wakes it.
 | Client IP | `TrustedProxyClientIPMiddleware` + proxy secret (section 5). |
 | Scheduling | `POST /api/v1/maintenance/run/` with `Authorization: Bearer <token>`; 404 for any failure, disabled when the token is unset, throttled. |
 | Frontend | `frontend/functions/` proxy (+ unit tests), `public/_redirects` (SPA), `public/_headers` (CSP, HSTS, nosniff, frame denial). |
-| CI/CD | `deploy.yml`: owner-triggered `workflow_dispatch` with a full SHA; verifies the SHA is on `main` and has a successful CI push run, deploys that SHA to both hosts and confirms the backend reports it (`/health/live` `release`). `maintenance.yml`: hourly. |
+| CI/CD | `deploy.yml`: automatic on a successful CI `push` run on `main` (D-052), or manual `workflow_dispatch` with a full SHA; verifies the SHA is on `main` and has a successful CI push run, deploys that SHA to both hosts and confirms the backend reports it (`/health/live` `release`). `maintenance.yml`: hourly. |
 | Blueprint | `render.yaml` (free web + free Key Value, `autoDeploy: false`), `deploy/*.env.example`. |
 
 ## 4. OWNER steps, in order
@@ -63,8 +63,8 @@ asleep nobody receives live updates; the first returning user wakes it.
 2. Register the self-hosted runner (Settings > Actions > Runners) with Docker available, as in `docs/CI.md`.
    CI is the only workflow that uses it.
 3. GitHub Free private repositories have **no required reviewers and no branch protection**, so the
-   safeguards are in the workflow itself: deployment is a manual run that refuses any SHA that is not on
-   `main` or has no successful CI run. Keep repository write access to yourself. Never enable Render or
+   safeguards are in the workflow itself: deployment (automatic after green CI, or manual) refuses any SHA
+   that is not on `main` or has no successful CI run. Keep repository write access to yourself. Never enable Render or
    Cloudflare auto-deploy.
 
 ### 4.2 Neon (database)
@@ -109,8 +109,11 @@ Secrets: `RENDER_DEPLOY_HOOK_URL`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_I
 (same value as Render's `UNIVOX_MAINTENANCE_TOKEN`). Variables: `PAGES_PROJECT=univox`,
 `PUBLIC_URL=https://<project>.pages.dev`, `BACKEND_URL=https://<your-render-host>` (the workflow polls the backend directly, because the Pages proxy may not exist yet).
 
-**Releasing:** Actions > Deploy > Run workflow > paste the full 40-character SHA (`git rev-parse HEAD`) of a
-commit on `main` whose CI run is green. The workflow stops before deploying if it is not.
+**Releasing (D-052):** push to `main`. When CI succeeds for that push, the Deploy workflow starts by itself
+and releases exactly the tested commit. Failed, cancelled and pull-request CI runs never deploy. An
+automatic run is skipped if production already runs a newer commit. **Manual recovery / rollback:** Actions >
+Deploy > Run workflow > paste the full 40-character SHA of a commit on `main` whose CI run is green (a manual
+run may deploy an older commit on purpose). The workflow stops before deploying if CI was not green.
 
 ### 4.6 First administrator
 Render's free plan has no shell, so grant the role from your PC against Neon. The container needs the
@@ -243,13 +246,43 @@ from your PC. Actions minutes: ~720/month for Maintenance of the 2,000 free priv
 
 ## 9. Known limitations and risks
 
-1. Cold starts (~1 min) and dropped live connections at spin-down. The frontend waits up to ~100 s with a "Getting UniVox ready…" screen and bounded retries, then offers Try again (D-048); no keep-alive pings are used. 2. Pages Functions 100k requests/day.
+1. Cold starts (Render: about 1 min, sometimes longer, plus a Neon wake) and dropped live connections at spin-down. The frontend retries reads for ~100 s with a "Getting UniVox ready…" screen, then keeps one shared readiness probe running every 20 s for 5 more minutes and continues on its own; Try again is always offered (D-048, D-053). No keep-alive pings are used, so availability right after idle is never guaranteed. 2. Pages Functions 100k requests/day.
 3. Neon 100 CU-h and 1 GB shared by data and covers. 4. Key Value is volatile by design.
 5. Free-tier terms can change; re-check before the defence. 6. Mailjet's 200/day cap and Gmail-sender spam placement (section 6).
 7. Client-IP trust depends on Render appending the peer to `X-Forwarded-For` (verify, section 5). 8. The Pages WebSocket pass-through is standard Workers
 behaviour but is **unproven for this app until the post-deploy test in section 10 passes**.
 If WebSockets through Pages fail, report it: the fallback is `VITE_API_ORIGIN` pointed at Render for the
 WebSocket only, which needs `SameSite=None` and is weaker, so I will ask before switching.
+
+## 9a. Cold-start verification (D-053) — owner procedure
+
+Measures recovery from a real Render Free cold start through the public site. Read-only; it changes no data.
+Do **not** open the Render URL, `/health/*` or the Render dashboard's service URL beforehand: any request
+wakes the service.
+
+1. Deploy the release with these changes and note its SHA.
+2. Leave the whole site idle for **at least 20 minutes** (Render spins down after 15 idle minutes; the hourly
+   Maintenance job at minute :07 also wakes it, so start the wait just after :07 and visit before the next :07).
+   Close every UniVox tab.
+3. Confirm it sleeps without waking it: Render dashboard > `univox-api` > Events/Logs should show the service
+   spun down (or no requests since the last activity).
+4. Open a private browser window, open DevTools > Network (keep "Preserve log" on), and note the clock time.
+   Visit `https://univox-cmu.pages.dev/`.
+5. Record:
+   - T0 = page opened; T1 = "Getting UniVox ready…" first shown (if at all); T2 = carousel (or login page) shown.
+   - Whether it continued **without** clicking Try again, and whether "We'll keep checking…" appeared.
+   - In Network: the status of each `/api/v1/auth/me` and `/api/v1/health/ready` call (503 `upstream_unavailable`,
+     503 `database_unavailable`, 502/504, (failed)), and the number of calls.
+6. In the Render logs for the same minutes, record: the "start.sh" lines (whether a full `migrate` ran or only the
+   check; any "database not ready (attempt n)" retries), the time Daphne logged "Listening", and the first request.
+   Neon console > Monitoring: whether compute was suspended and when it became active.
+7. Sign in (if you were signed in before, the session should still be valid), then repeat steps 2–6 once while
+   signed in, to confirm the session is kept (no redirect to login) after the wake.
+8. Pass criteria: the page reaches the carousel by itself within about 6½ minutes of T0 (100 s of retries
+   plus up to 5 min of automatic probing), with no login redirect and no manual retry. Record actual T2 − T0.
+   If it needed Try again or never loaded, send me the Network statuses and the Render log lines from step 6.
+
+Do not record this as passed until it has been run; results go in `docs/INFRA_REFINEMENT_PROGRESS.md`.
 
 ## 10. Post-deployment acceptance checklist (all deferred, none claimed passed)
 

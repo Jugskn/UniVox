@@ -23,6 +23,7 @@ import {
   shouldRetry,
   withinRecoveryWindow,
 } from "./recovery";
+import { __resetResumeForTests, PROBE_FOR_MS, PROBE_INTERVAL_MS } from "./resume";
 
 function Who() {
   const { me } = useAuth();
@@ -38,6 +39,7 @@ describe("cold-start recovery", () => {
     document.cookie = "csrftoken=t; path=/";
     vi.useFakeTimers({ shouldAdvanceTime: true });
     __resetRecoveryForTests();
+    __resetResumeForTests();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -70,24 +72,133 @@ describe("cold-start recovery", () => {
     expect(countOf(calls, "GET", "/api/v1/auth/me")).toBe(4);
   });
 
-  it("gives up after the bounded window, stops requesting, and recovers on manual retry", async () => {
+  it("gives up after the bounded window, probes readiness on a bounded schedule, and recovers on manual retry", async () => {
     let up = false;
     const { calls } = mockFetch({
       "GET /api/v1/auth/me": () => (up ? { body: participant } : { status: 502 }),
+      "GET /api/v1/health/ready": { status: 503 },
     });
     renderApp(<Who />);
     for (let i = 0; i < 14; i += 1) await advance(10_000);
     expect(await screen.findByText("UniVox is taking longer than usual")).toBeInTheDocument();
+    expect(screen.getByText(/keep checking and continue automatically/)).toBeInTheDocument();
     const attempts = countOf(calls, "GET", "/api/v1/auth/me");
     expect(attempts).toBeGreaterThan(3);
     expect(attempts).toBeLessThan(20);
-    await advance(5 * 60_000); // no polling once exhausted
+    await advance(PROBE_FOR_MS + 2 * PROBE_INTERVAL_MS);
+    // Only the single shared probe ran, on its interval, and it stopped after its bound.
     expect(countOf(calls, "GET", "/api/v1/auth/me")).toBe(attempts);
+    const probes = countOf(calls, "GET", "/api/v1/health/ready");
+    expect(probes).toBeGreaterThan(5);
+    expect(probes).toBeLessThanOrEqual(PROBE_FOR_MS / PROBE_INTERVAL_MS + 1);
+    await advance(5 * 60_000);
+    expect(countOf(calls, "GET", "/api/v1/health/ready")).toBe(probes);
+    expect(screen.getByText(/didn't respond in time/)).toBeInTheDocument();
 
     up = true;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("signed in as ana@cmu.edu.ph")).toBeInTheDocument();
     expect(countOf(calls, "GET", "/api/v1/auth/me")).toBe(attempts + 1);
+  });
+
+  it("continues on its own when the backend becomes ready after the window (slow cold start)", async () => {
+    let up = false;
+    const { calls } = mockFetch({
+      "GET /api/v1/auth/me": () => (up ? { body: participant } : { status: 504 }),
+      "GET /api/v1/health/ready": () => (up ? { body: { status: "ok" } } : { status: 503 }),
+    });
+    renderApp(<Who />);
+    for (let i = 0; i < 14; i += 1) await advance(10_000);
+    expect(await screen.findByText("UniVox is taking longer than usual")).toBeInTheDocument();
+    const attempts = countOf(calls, "GET", "/api/v1/auth/me");
+    await advance(2 * PROBE_INTERVAL_MS);
+    up = true;
+    await advance(PROBE_INTERVAL_MS);
+    expect(await screen.findByText("signed in as ana@cmu.edu.ph")).toBeInTheDocument();
+    // Exactly one session check after readiness: no retry storm.
+    expect(countOf(calls, "GET", "/api/v1/auth/me")).toBe(attempts + 1);
+    const probes = countOf(calls, "GET", "/api/v1/health/ready");
+    await advance(5 * PROBE_INTERVAL_MS);
+    expect(countOf(calls, "GET", "/api/v1/health/ready")).toBe(probes);
+  });
+
+  it("does not probe from a hidden tab, and probes at once when the tab is shown again", async () => {
+    let hidden = false;
+    vi.spyOn(document, "visibilityState", "get").mockImplementation(() => (hidden ? "hidden" : "visible"));
+    let up = false;
+    const { calls } = mockFetch({
+      "GET /api/v1/auth/me": () => (up ? { body: participant } : { status: 502 }),
+      "GET /api/v1/health/ready": () => (up ? { body: { status: "ok" } } : { status: 503 }),
+    });
+    renderApp(<Who />);
+    for (let i = 0; i < 14; i += 1) await advance(10_000);
+    expect(await screen.findByText("UniVox is taking longer than usual")).toBeInTheDocument();
+    hidden = true;
+    const probes = countOf(calls, "GET", "/api/v1/health/ready");
+    await advance(3 * PROBE_INTERVAL_MS);
+    expect(countOf(calls, "GET", "/api/v1/health/ready")).toBe(probes);
+    up = true;
+    hidden = false;
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(await screen.findByText("signed in as ana@cmu.edu.ph")).toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+
+  it("waits out a database that is still waking without signing the user out", async () => {
+    let failures = 2;
+    mockFetch({
+      "GET /api/v1/auth/me": () =>
+        failures-- > 0 ? apiError(503, "database_unavailable", "Starting up.") : { body: participant },
+    });
+    renderApp(<Who />);
+    for (let i = 0; i < 3; i += 1) await advance(5_000);
+    expect(await screen.findByText("signed in as ana@cmu.edu.ph")).toBeInTheDocument();
+  });
+
+  it("treats a host's HTML loading page with a 2xx as transient, never as data", async () => {
+    let served = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        served += 1;
+        return served === 1
+          ? new Response("<html>waking up</html>", { status: 200, headers: { "Content-Type": "text/html" } })
+          : new Response(JSON.stringify(participant), { headers: { "Content-Type": "application/json" } });
+      }),
+    );
+    renderApp(<Who />);
+    await advance(2_000);
+    expect(await screen.findByText("signed in as ana@cmu.edu.ph")).toBeInTheDocument();
+    expect(served).toBe(2);
+  });
+
+  it("still signs out on a genuine 401 after an outage", async () => {
+    let state: "down" | "gone" = "down";
+    mockFetch({
+      "GET /api/v1/auth/me": () => (state === "down" ? { status: 502 } : apiError(401, "not_authenticated")),
+    });
+    renderApp(<Who />);
+    await advance(3_000);
+    state = "gone";
+    for (let i = 0; i < 3; i += 1) await advance(10_000);
+    expect(await screen.findByText("visitor")).toBeInTheDocument();
+  });
+
+  it("never replays a write that met a waking database", async () => {
+    const { calls } = mockFetch({
+      "GET /api/v1/auth/me": apiError(401, "not_authenticated"),
+      "POST /api/v1/auth/login": apiError(503, "database_unavailable", "Starting up."),
+      "GET /api/v1/health/ready": { body: { status: "ok" } },
+    });
+    renderApp(<LoginPage />, { route: "/login", path: "/login" });
+    fireEvent.change(await screen.findByLabelText(/University email/), {
+      target: { value: "ana@cmu.edu.ph" },
+    });
+    fireEvent.change(screen.getByLabelText(/Password/), { target: { value: "pw-123456789" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(TRANSIENT_MESSAGE);
+    await advance(PROBE_FOR_MS);
+    expect(countOf(calls, "POST", "/api/v1/auth/login")).toBe(1);
   });
 
   it("keeps a known session when a background refetch hits a transient failure", async () => {
@@ -201,6 +312,12 @@ describe("application errors versus infrastructure failures", () => {
       expect(recovering()).toBe(true);
       expect(countOf(calls, "POST", "/api/v1/creator/surveys/generate/")).toBe(1); // never replayed
     }
+  });
+
+  it("treats the backend's database_unavailable as transient, GENES quota as an application answer", () => {
+    expect(isTransient(new ApiError(503, "database_unavailable", "x"))).toBe(true);
+    expect(isTransient(new ApiError(503, "genes_quota_exhausted", "x"))).toBe(false);
+    expect(errorMessage(new ApiError(503, "database_unavailable", "x"))).toBe(TRANSIENT_MESSAGE);
   });
 
   it("keeps the explicit upstream_unavailable code transient", () => {

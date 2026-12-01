@@ -53,6 +53,12 @@ export class NetworkError extends Error {
 }
 
 const TRANSIENT_STATUS = new Set([502, 503, 504, 520, 521, 522, 523, 524]);
+/**
+ * Codes that name a temporary infrastructure state: the Pages proxy could not reach Render
+ * (`upstream_unavailable`), or Django could not reach its database, e.g. while Neon wakes
+ * (`database_unavailable`, D-053).
+ */
+const TRANSIENT_CODES = new Set(["upstream_unavailable", "database_unavailable"]);
 
 /**
  * The backend was unreachable, or the answer came from the edge rather than the
@@ -63,7 +69,7 @@ const TRANSIENT_STATUS = new Set([502, 503, 504, 520, 521, 522, 523, 524]);
 export function isTransient(error: unknown): boolean {
   if (error instanceof NetworkError) return true;
   if (error instanceof ApiError) {
-    return error.code === "upstream_unavailable" || (!error.structured && TRANSIENT_STATUS.has(error.status));
+    return TRANSIENT_CODES.has(error.code) || (!error.structured && TRANSIENT_STATUS.has(error.status));
   }
   return false;
 }

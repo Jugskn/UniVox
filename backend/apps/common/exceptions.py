@@ -6,11 +6,12 @@
 import logging
 
 from django.conf import settings
+from django.db import InterfaceError, OperationalError
 from django.db.models import ProtectedError
 from django.http import Http404
 from rest_framework import exceptions, status
 from rest_framework.response import Response
-from rest_framework.views import exception_handler
+from rest_framework.views import exception_handler, set_rollback
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,22 @@ def api_exception_handler(exc, context):
         exc = ConflictError("The resource is still referenced by other records.")
     if isinstance(exc, Http404):
         exc = exceptions.NotFound()
+
+    if isinstance(exc, (OperationalError, InterfaceError)):
+        # The database could not be reached or dropped the connection (e.g. Neon still waking
+        # from scale-to-zero, D-053). That is temporary, not an application failure, so say so:
+        # clients retry safe reads and never replay writes automatically.
+        logger.warning("Database unavailable: %s", type(exc).__name__)
+        set_rollback()
+        response = Response(
+            error_body(
+                "database_unavailable",
+                "UniVox is starting up or briefly unavailable. Please try again in a moment.",
+            ),
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+        response["Retry-After"] = "5"
+        return response
 
     response = exception_handler(exc, context)
     if response is None:

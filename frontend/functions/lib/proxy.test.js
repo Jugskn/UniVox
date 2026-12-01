@@ -1,6 +1,6 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
-import { buildUpstreamRequest } from "./proxy.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildUpstreamRequest, finalizeResponse, proxy } from "./proxy.js";
 
 const env = { BACKEND_ORIGIN: "https://univox-api.onrender.com" };
 const make = (path, init = {}) => new Request(`https://univox.pages.dev${path}`, init);
@@ -73,5 +73,58 @@ describe("Pages proxy", () => {
     );
     expect(r.url).toBe("https://univox-api.onrender.com/ws/v1/surveys/1/results/");
     expect(r.headers.get("upgrade")).toBe("websocket");
+  });
+});
+
+describe("Pages proxy responses (D-053)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const call = (path, init) => proxy({ request: make(path, init), env });
+
+  it("turns an unreachable upstream into a non-cacheable upstream_unavailable", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("connect failed")));
+    const r = await call("/api/v1/auth/me");
+    expect(r.status).toBe(503);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    expect(await r.json()).toEqual({ error: { code: "upstream_unavailable" } });
+  });
+
+  it("never retries a write itself (one upstream call)", async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError("reset"));
+    vi.stubGlobal("fetch", fetchMock);
+    const r = await call("/api/v1/surveys/1/responses/", { method: "POST", body: "{}" });
+    expect(r.status).toBe(503);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("normalizes Render's own HTML 502/503 pages and keeps a sane Retry-After", () => {
+    const html = new Response("<html>waking</html>", {
+      status: 502,
+      headers: { "content-type": "text/html", "cache-control": "public, max-age=60", "retry-after": "10" },
+    });
+    const r = finalizeResponse(html);
+    expect(r.status).toBe(503);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    expect(r.headers.get("retry-after")).toBe("10");
+  });
+
+  it("passes Django's structured 5xx (e.g. GENES) through, uncacheable", async () => {
+    const body = { error: { code: "genes_quota_exhausted", message: "GENES is busy." } };
+    const r = finalizeResponse(
+      new Response(JSON.stringify(body), { status: 503, headers: { "content-type": "application/json" } }),
+    );
+    expect(r.status).toBe(503);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    expect(await r.json()).toEqual(body);
+  });
+
+  it("returns ordinary answers untouched, cookies included", () => {
+    const ok = new Response("{}", {
+      status: 200,
+      headers: { "content-type": "application/json", "set-cookie": "sessionid=x; Secure; HttpOnly" },
+    });
+    expect(finalizeResponse(ok)).toBe(ok);
+    const unauthorized = new Response("{}", { status: 401, headers: { "content-type": "application/json" } });
+    expect(finalizeResponse(unauthorized)).toBe(unauthorized);
   });
 });

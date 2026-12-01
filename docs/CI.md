@@ -3,8 +3,7 @@
 The workflow is `.github/workflows/ci.yml`. It runs the backend checks and (since Phase 4)
 the frontend checks in Docker on a
 **self-hosted** GitHub Actions runner (an ITSD 85 requirement) and has **no deployment
-steps**. A green run will be the required gate for production deploys (D-004); the
-provider-specific gating is designed in Phase 7.
+steps**. A green `push` run on `main` triggers the separate Deploy workflow (D-004, D-052).
 
 > **Status:** active. The private repository exists, the Windows x64 self-hosted runner is
 > registered (`runs-on: [self-hosted, Windows, X64]`) and the job-level `COMPOSE_FILE` uses the
@@ -95,8 +94,15 @@ docker run --rm -v "${PWD}rontend:/app" -v /app/node_modules -w /app node:24-sl
 ## Deployment gate (Phase 7, corrected)
 
 GitHub Free private repositories have no required reviewers or branch protection, so the gate is inside
-`.github/workflows/deploy.yml`, which is **owner-triggered only** (`workflow_dispatch`, input: the full
-40-character SHA). It checks out exactly that SHA, requires it to be an ancestor of `origin/main`, and requires a
+`.github/workflows/deploy.yml`. Since D-052 it starts **automatically** when a CI run completes (`workflow_run`),
+and proceeds only when that run concluded `success`, was a `push`, is on `main` and belongs to this repository;
+the SHA is `workflow_run.head_sha`, the exact commit CI tested. Failed, cancelled and pull-request runs never
+deploy, and pull-request code never runs with deploy secrets (`workflow_run` uses the workflow file from the
+default branch and checks out only a commit already on `main`). CI on `main` cancels an older in-progress run when
+a newer push arrives, so CI successes on `main` arrive in push order; the Deploy concurrency group runs one deploy
+at a time (runs that will be skipped use a separate group, so they cannot cancel a queued deploy); and an
+automatic run is skipped when the live backend already reports a newer commit. Manual
+`workflow_dispatch` (input: the full 40-character SHA) remains for recovery and deliberate rollback. It checks out exactly that SHA, requires it to be an ancestor of `origin/main`, and requires a
 successful `ci.yml` `push` run on `main` for that same SHA (GitHub API), otherwise it stops before any deploy. It then
 deploys that SHA to Render (deploy hook `ref`) and to Cloudflare Pages (built from the checkout), and waits until
 `/api/v1/health/live` reports the same commit (`release`, from Render's `RENDER_GIT_COMMIT`). Render auto-deploy is

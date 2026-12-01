@@ -733,3 +733,36 @@ D-026, D-029 and D-030 are kept in their *History* lines.
 - **Visibility:** roster stats from one aggregate query; per-record registration status (registered / awaiting email verification / account inactive / not registered), with an unverified sign-up never shown as registered; registration filter; CSV template with synthetic rows; recent-import history read from the existing audit log (counts, outcome, file hash; never file contents or personal data; uploads are not retained).
 - **Out of scope (by instruction):** student membership-verification requests, self-assigned attributes, representative import accounts, external CMU integration. Students missing from the roster go to their college representative, who sends a supplemental CSV to the administrator outside UniVox.
 - **Limits:** 1 MiB / 5,000 rows per file (existing); each row costs a few queries, so very large files on Neon Free take noticeably longer; split rosters by college if needed.
+
+## D-052 Automatic deployment after green CI - Accepted by owner (2026-12-01); production verification pending
+- **Requirement:** the instructor requires automatic deployment after successful checks on `main`.
+- **Decision:** `deploy.yml` gains a `workflow_run` trigger on CI `completed`. The job runs only when the CI run
+  concluded `success`, its event was `push`, its branch is `main` and its head repository is this repository. It
+  deploys `workflow_run.head_sha`. All existing gates are unchanged (SHA on `main`, a successful CI push run for
+  exactly that SHA queried from the API, Render deploy-hook `ref`, release SHA confirmed via `/health/live`, Pages
+  built from the same checkout, public readiness smoke test). Manual `workflow_dispatch` is kept for recovery/rollback.
+- **Ordering:** CI on main cancels older in-progress runs (successes arrive in push order); one deploy at a time
+  (`concurrency: deploy-production`, joined only by runs that may deploy; a skipped run gets its own group so it
+  cannot cancel a queued deploy); an automatic run is skipped if the live release already contains the commit,
+  and refuses (asks for a manual run) if the live release cannot be read and the commit is no longer the tip of main.
+- **Runners:** CI stays on the self-hosted Windows runner (ITSD 85). Deploy stays on `ubuntu-latest` as before (private
+  repo, GitHub Free 2,000 min/month: about 2 min per deploy plus about 720 min/month for hourly Maintenance).
+- **Limits:** if the self-hosted runner is offline, CI waits in the queue and nothing deploys (by design). No branch
+  protection on a private Free repository: direct pushes to `main` are possible, but they still deploy only after CI passes.
+
+## D-053 Cold-start reliability - Accepted by owner (2026-12-01); production cold-start verification pending
+- **Evidence:** `docs/INFRA_REFINEMENT_PROGRESS.md` (findings F4–F10). Confirmed defects: database connection errors
+  became a structured 500 that the frontend treated as permanent; the start-up gate stopped after ~100 s with no
+  automatic continuation; every wake ran a full `migrate` that exits the container on a database error; there was no
+  database connect timeout; upstream non-JSON 5xx were passed through. Production root cause is **not** confirmed
+  (no Render/Neon logs yet).
+- **Backend:** `start.sh` runs `migrate --check` first and a full `migrate` only when something is unapplied (or the
+  check fails), with up to 4 attempts 5/10/15 s apart; migrations still apply on every deploy that adds them.
+  `connect_timeout` 15 s (`DJANGO_DB_CONNECT_TIMEOUT`). `OperationalError`/`InterfaceError` in API views become
+  503 `database_unavailable` with `Retry-After: 5` (no driver details leak); other errors remain 500 `server_error`.
+- **Proxy:** non-JSON upstream 5xx become 503 `upstream_unavailable`; all 5xx `no-store`; no replay of any request.
+- **Frontend:** `database_unavailable` and 2xx HTML are transient; bounded automatic resume after the D-048 window
+  (one probe every 20 s while visible, 5 min, also on visible/online); copy "Services may take a moment to become
+  available after a period of inactivity." Mutations are still never replayed; only a real 401 signs out.
+- **Not done (by instruction):** keep-alive/scheduled traffic, paid tiers, host changes, production env changes.
+
