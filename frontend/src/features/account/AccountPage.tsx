@@ -62,7 +62,7 @@ export function AccountPage() {
             <Field
               label="Display name"
               hint="Shown on your profile only; never attached to your answers."
-              className="min-w-60 flex-1"
+              className="min-w-0 flex-1 basis-60"
               error={save.error instanceof ApiError ? save.error.fieldErrors.display_name : undefined}
             >
               {({ id, describedBy, invalid }) => (

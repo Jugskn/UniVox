@@ -119,28 +119,31 @@ export function AdminDashboardPage() {
           <div className="mt-4 flex h-44 gap-2" aria-hidden>
             {counts.map((c, i) => (
               <div key={days[i]!.after} className="flex h-full flex-1 flex-col items-center gap-1">
-                <span className="text-[0.65rem] text-ink-500 tabular-nums">{c}</span>
+                <span className="text-[0.7rem] text-ink-500 tabular-nums">{c}</span>
                 <div className="flex w-full flex-1 items-end">
                   <div
                     className="w-full rounded-t bg-leaf-500"
                     style={{ height: `${(c / max) * 100}%`, minHeight: c ? 4 : 1 }}
                   />
                 </div>
-                <span className="text-[0.65rem] text-ink-500">{days[i]!.label}</span>
+                <span className="text-center text-[0.7rem] leading-tight text-ink-500">{days[i]!.label}</span>
               </div>
             ))}
           </div>
-          <table className="sr-only">
-            <caption>Audited actions per day</caption>
-            <tbody>
-              {counts.map((c, i) => (
-                <tr key={days[i]!.after}>
-                  <th scope="row">{days[i]!.label}</th>
-                  <td>{c}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {/* A table ignores the 1px sr-only box and would stretch the page: wrap it. */}
+          <div className="sr-only">
+            <table>
+              <caption>Audited actions per day</caption>
+              <tbody>
+                {counts.map((c, i) => (
+                  <tr key={days[i]!.after}>
+                    <th scope="row">{days[i]!.label}</th>
+                    <td>{c}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       </div>
     </>

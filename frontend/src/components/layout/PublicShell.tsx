@@ -3,7 +3,7 @@
  * top row). Navigation: Home, Browse, About, and My Responses once signed in.
  */
 import { LogIn, Menu, Search, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 
 import { useAuth } from "@/auth/AuthProvider";
@@ -31,6 +31,12 @@ export function PublicShell() {
     setLastPath(location.pathname);
     setMenuOpen(false);
   }
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
 
   const links = [
     { to: "/", label: "Home", end: true },
@@ -92,13 +98,18 @@ export function PublicShell() {
           </div>
         </div>
         {menuOpen && (
-          <nav id="mobile-nav" aria-label="Main" className="border-t border-white/10 px-4 py-3 md:hidden">
+          <nav
+            id="mobile-nav"
+            aria-label="Main"
+            className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-white/10 px-4 py-3 md:hidden"
+          >
             <ul className="space-y-1">
               {links.map((l) => (
                 <li key={l.to}>
                   <NavLink
                     to={l.to}
                     end={l.end}
+                    onClick={() => setMenuOpen(false)}
                     className={({ isActive }) =>
                       cn(
                         "block rounded-xl px-3 py-3 text-base font-medium",

@@ -266,7 +266,7 @@ export function CreatorSurveyListPage() {
         <nav aria-label="Pagination" className="mt-4 flex items-center justify-end gap-3 text-sm">
           <button
             type="button"
-            className="rounded-full px-3 py-1 hover:bg-mist-100 disabled:opacity-40"
+            className="min-h-10 rounded-full px-3 py-1 hover:bg-mist-100 disabled:opacity-40"
             disabled={page <= 1}
             onClick={() => setPage(page - 1)}
           >
@@ -277,7 +277,7 @@ export function CreatorSurveyListPage() {
           </span>
           <button
             type="button"
-            className="rounded-full px-3 py-1 hover:bg-mist-100 disabled:opacity-40"
+            className="min-h-10 rounded-full px-3 py-1 hover:bg-mist-100 disabled:opacity-40"
             disabled={page >= pages}
             onClick={() => setPage(page + 1)}
           >
@@ -311,7 +311,7 @@ export function CreatorResultsIndexPage() {
         <EmptyState title="No results yet">Results appear once a survey opens.</EmptyState>
       )}
       {query.data && query.data.results.length > 0 && (
-        <ul className="grid gap-3 md:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {query.data.results.map((s) => (
             <li key={s.id}>
               <Link
@@ -319,13 +319,13 @@ export function CreatorResultsIndexPage() {
                 className="panel flex items-center justify-between gap-3 p-4 hover:border-leaf-500"
               >
                 <div className="min-w-0">
-                  <p className="truncate font-medium">{s.title}</p>
+                  <p className="font-medium wrap-anywhere">{s.title}</p>
                   <div className="mt-1 flex flex-wrap gap-2">
                     <StatusBadge status={effective(s)} />
                     <TimingBadge timing={s.results_timing ?? ""} />
                   </div>
                 </div>
-                <span className="flex items-center gap-1 text-sm text-leaf-700">
+                <span className="flex shrink-0 items-center gap-1 text-sm text-leaf-700">
                   <Eye aria-hidden className="size-4" /> View <ChevronRight aria-hidden className="size-4" />
                 </span>
               </Link>

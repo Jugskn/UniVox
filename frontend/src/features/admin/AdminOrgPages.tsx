@@ -252,7 +252,7 @@ export function OrganizationDetailPage() {
     <>
       <Link
         to="/admin/organizations"
-        className="mb-3 inline-flex items-center gap-1 text-sm text-ink-500 hover:text-ink-900"
+        className="mb-1 inline-flex min-h-10 items-center gap-1 text-sm text-ink-500 hover:text-ink-900"
       >
         <ArrowLeft aria-hidden className="size-4" /> Organizations
       </Link>
@@ -266,7 +266,7 @@ export function OrganizationDetailPage() {
         }
         actions={
           o.status === "ACCREDITED" && (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"
                 onClick={() => setAssignOpen(true)}

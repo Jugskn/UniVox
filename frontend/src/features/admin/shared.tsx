@@ -117,7 +117,7 @@ export function Pager({
     <nav aria-label="Pagination" className="mt-4 flex items-center justify-end gap-3 text-sm">
       <button
         type="button"
-        className="rounded-full px-3 py-1 hover:bg-mist-100 disabled:opacity-40"
+        className="min-h-10 rounded-full px-3 py-1 hover:bg-mist-100 disabled:opacity-40"
         disabled={page <= 1}
         onClick={() => onPage(page - 1)}
       >
@@ -128,7 +128,7 @@ export function Pager({
       </span>
       <button
         type="button"
-        className="rounded-full px-3 py-1 hover:bg-mist-100 disabled:opacity-40"
+        className="min-h-10 rounded-full px-3 py-1 hover:bg-mist-100 disabled:opacity-40"
         disabled={page >= pages}
         onClick={() => onPage(page + 1)}
       >
@@ -214,7 +214,10 @@ export function Table({
 }) {
   return (
     <div className={cn("panel overflow-hidden", className)}>
-      <table className="w-full text-left text-sm">
+      <table
+        className="stack-table w-full text-left text-sm wrap-break-word max-md:wrap-anywhere"
+        style={Object.fromEntries(head.map((h, i) => [`--c${i + 1}`, h ? JSON.stringify(`${h}: `) : '""']))}
+      >
         <caption className="sr-only">{caption}</caption>
         <thead className="hidden bg-mist-50 text-xs text-ink-500 md:table-header-group">
           <tr>

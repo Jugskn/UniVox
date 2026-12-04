@@ -140,6 +140,53 @@
   }
 }
 
+/* Phones (unlayered, so it wins over text-size utilities): iOS zooms the page when a focused
+   field is smaller than 16px. */
+@media (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+}
+
+/* A modal dialog is the only thing that scrolls while it is open. */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
+/* Admin tables below md stack each row; every value keeps its column name (--c2 … --c8,
+   set by the Table component). */
+@media (max-width: 767px) {
+  .stack-table tbody tr > :nth-child(2)::before {
+    content: var(--c2, "");
+  }
+  .stack-table tbody tr > :nth-child(3)::before {
+    content: var(--c3, "");
+  }
+  .stack-table tbody tr > :nth-child(4)::before {
+    content: var(--c4, "");
+  }
+  .stack-table tbody tr > :nth-child(5)::before {
+    content: var(--c5, "");
+  }
+  .stack-table tbody tr > :nth-child(6)::before {
+    content: var(--c6, "");
+  }
+  .stack-table tbody tr > :nth-child(7)::before {
+    content: var(--c7, "");
+  }
+  .stack-table tbody tr > :nth-child(8)::before {
+    content: var(--c8, "");
+  }
+  .stack-table tbody tr > ::before {
+    color: var(--color-ink-500);
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: pre;
+  }
+}
+
 /* Carousel (desktop): the new main card slides in from the side it came from. */
 @keyframes carousel-enter-next {
   from {

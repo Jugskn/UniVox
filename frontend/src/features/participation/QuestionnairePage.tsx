@@ -199,9 +199,9 @@ export function QuestionnairePage({ mode }: { mode: "answer" | "revise" }) {
     <div className="mx-auto max-w-2xl px-4 py-6 sm:py-10">
       <Link
         to={`/surveys/${id}`}
-        className="inline-flex items-center gap-1.5 text-sm text-white/75 hover:text-white"
+        className="inline-flex min-h-10 items-center gap-1.5 text-sm wrap-anywhere text-white/75 hover:text-white"
       >
-        <ArrowLeft aria-hidden className="size-4" /> {s.title}
+        <ArrowLeft aria-hidden className="size-4 shrink-0" /> {s.title}
       </Link>
       <div className="mt-4">
         <div className="flex items-center justify-between text-xs text-white/70">

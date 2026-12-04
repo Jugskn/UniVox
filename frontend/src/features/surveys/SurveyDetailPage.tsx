@@ -89,7 +89,10 @@ export function SurveyDetailPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
-      <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-white/75 hover:text-white">
+      <Link
+        to="/"
+        className="inline-flex min-h-10 items-center gap-1.5 text-sm text-white/75 hover:text-white"
+      >
         <ArrowLeft aria-hidden className="size-4" /> All surveys
       </Link>
 
@@ -121,10 +124,13 @@ export function SurveyDetailPage() {
           </SurveyCover>
           <div className="space-y-5 p-5 sm:p-7">
             <div>
-              <h1 id="survey-title" className="font-display text-2xl leading-snug font-semibold sm:text-3xl">
+              <h1
+                id="survey-title"
+                className="font-display text-2xl leading-snug font-semibold wrap-anywhere sm:text-3xl"
+              >
                 {s.title}
               </h1>
-              <p className="mt-2 flex items-center gap-1.5 text-sm text-white/80">
+              <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-white/80">
                 {s.organization_detail.name} <BadgeCheck aria-hidden className="size-4 text-leaf-400" />
                 <span className="text-white/60">· Accredited Organization</span>
               </p>

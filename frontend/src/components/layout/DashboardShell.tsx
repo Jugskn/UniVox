@@ -2,8 +2,8 @@
  * Creator and administrator frame (reference, bottom row): dark green sidebar, light work
  * surface, compact header. On small screens the sidebar becomes a drawer.
  */
-import { ArrowLeft, Menu } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { ArrowLeft, Menu, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 
 import { Logo } from "@/components/brand/Logo";
@@ -27,23 +27,42 @@ export function DashboardShell({ nav, title }: { nav: NavItem[]; title: string }
     setLastPath(location.pathname);
     setOpen(false);
   }
+  const opener = useRef<HTMLButtonElement>(null);
+  const closer = useRef<HTMLButtonElement>(null);
+
+  // The drawer behaves as a modal: focus moves in, Escape closes it, the page behind neither
+  // scrolls nor takes focus, and focus returns to the menu button.
+  useEffect(() => {
+    if (!open) return;
+    const button = opener.current;
+    closer.current?.focus();
+    const onKey = (e: globalThis.KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("keydown", onKey);
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.documentElement.style.overflow = "";
+      button?.focus();
+    };
+  }, [open]);
 
   const sidebar = (
     <div className="flex h-full flex-col bg-forest-900 text-white">
-      <div className="flex h-16 items-center px-5">
+      <div className="flex h-16 shrink-0 items-center px-5">
         <Link to="/" aria-label="UniVox home" className="rounded-lg">
           <Logo size="sm" />
         </Link>
       </div>
-      <nav aria-label={title} className="flex-1 space-y-1 px-3 py-2">
+      <nav aria-label={title} className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-2">
         {nav.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
             end={item.end}
+            onClick={() => setOpen(false)}
             className={({ isActive }) =>
               cn(
-                "flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors",
+                "flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors lg:min-h-10",
                 isActive ? "bg-leaf-700 text-white" : "text-white/80 hover:bg-white/10 hover:text-white",
               )
             }
@@ -86,15 +105,25 @@ export function DashboardShell({ nav, title }: { nav: NavItem[]; title: string }
           />
           <aside id="dashboard-drawer" className="absolute inset-y-0 left-0 w-72 max-w-[85%] shadow-2xl">
             {sidebar}
+            <button
+              ref={closer}
+              type="button"
+              className="absolute top-2.5 right-3 rounded-lg p-2.5 text-white hover:bg-white/10"
+              aria-label="Close menu"
+              onClick={() => setOpen(false)}
+            >
+              <X aria-hidden className="size-5" />
+            </button>
           </aside>
         </div>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col" inert={open}>
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-mist-200 bg-forest-900 px-4 text-white lg:bg-white lg:text-ink-900 sm:px-6">
           <div className="flex items-center gap-2">
             <button
+              ref={opener}
               type="button"
-              className="rounded-lg p-2 lg:hidden"
+              className="rounded-lg p-2.5 lg:hidden"
               aria-expanded={open}
               aria-controls="dashboard-drawer"
               onClick={() => setOpen(true)}
@@ -133,10 +162,10 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="font-display text-2xl font-semibold text-ink-900">{title}</h1>
+        <h1 className="font-display text-xl font-semibold wrap-anywhere text-ink-900 sm:text-2xl">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-ink-500">{subtitle}</p>}
       </div>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex max-w-full flex-wrap items-center gap-3">
         {aside}
         {actions}
       </div>
@@ -162,10 +191,10 @@ export function MetricCard({
     blue: "bg-sky-50 text-sky-700",
   }[tone];
   return (
-    <div className="panel flex items-center gap-4 p-4">
+    <div className="panel flex items-center gap-3 p-3 max-[24rem]:flex-col max-[24rem]:items-start sm:gap-4 sm:p-4">
       <span
         className={cn(
-          "flex size-11 shrink-0 items-center justify-center rounded-xl [&>svg]:size-5.5",
+          "flex size-10 shrink-0 items-center justify-center rounded-xl sm:size-11 [&>svg]:size-5.5",
           toneClass,
         )}
         aria-hidden
@@ -174,7 +203,7 @@ export function MetricCard({
       </span>
       <div className="min-w-0">
         <p className="font-display text-2xl leading-tight font-semibold text-ink-900">{value}</p>
-        <p className="truncate text-xs text-ink-500">{label}</p>
+        <p className="text-xs leading-snug text-ink-500">{label}</p>
       </div>
     </div>
   );

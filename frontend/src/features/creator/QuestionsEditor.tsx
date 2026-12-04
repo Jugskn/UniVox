@@ -181,7 +181,10 @@ function QuestionForm({
             Options <span className="font-normal text-ink-500">(2–20, unique)</span>
           </legend>
           {d.options.map((o, i) => (
-            <div key={o.key} className="flex items-center gap-2">
+            <div
+              key={o.key}
+              className="flex flex-wrap items-center justify-end gap-x-1 sm:flex-nowrap sm:gap-2"
+            >
               <label className="sr-only" htmlFor={`opt-${o.key}`}>
                 Option {i + 1}
               </label>
@@ -190,6 +193,7 @@ function QuestionForm({
                 value={o.label}
                 maxLength={200}
                 placeholder={`Option ${i + 1}`}
+                className="min-w-0 sm:flex-1"
                 onChange={(e) =>
                   set(
                     "options",
@@ -303,7 +307,7 @@ function QuestionForm({
           {Object.keys(fe).length ? "Please fix the highlighted fields." : errorMessage(save.error)}
         </Alert>
       )}
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         <Button variant="ghost" onClick={onCancel} disabled={save.isPending}>
           Cancel
         </Button>
@@ -373,13 +377,13 @@ export function QuestionsEditor({
                 onCancel={() => setEditing(null)}
               />
             ) : (
-              <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-mist-200 bg-white p-4">
-                <div className="min-w-0 flex-1">
+              <div className="flex flex-col gap-3 rounded-2xl border border-mist-200 bg-white p-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0 flex-1 wrap-anywhere">
                   <p className="text-xs text-ink-500">
                     {i + 1}. {QUESTION_TYPE_LABEL[q.question_type]} ·{" "}
                     {q.is_required ? "Required" : "Optional"}
                   </p>
-                  <p className="mt-1 font-medium break-words">{q.prompt}</p>
+                  <p className="mt-1 font-medium">{q.prompt}</p>
                   {isChoice(q.question_type) && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {(q.options ?? []).map((o) => (
@@ -389,7 +393,7 @@ export function QuestionsEditor({
                   )}
                 </div>
                 {editable && (
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center justify-end gap-1 sm:shrink-0">
                     <Button
                       size="sm"
                       variant="ghost"

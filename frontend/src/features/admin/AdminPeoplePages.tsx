@@ -375,8 +375,8 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
               ))}
             </dl>
             {result.rows.length > 0 && (
-              <div className="max-h-64 overflow-y-auto rounded-lg border border-mist-200">
-                <table className="w-full text-left text-xs">
+              <div className="max-h-64 overflow-auto rounded-lg border border-mist-200">
+                <table className="w-full min-w-[28rem] text-left text-xs">
                   <caption className="sr-only">Row results</caption>
                   <thead className="sticky top-0 bg-mist-50">
                     <tr>

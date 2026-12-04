@@ -8,7 +8,7 @@ type Variant = "primary" | "secondary" | "ghost" | "danger" | "glass" | "outline
 type Size = "sm" | "md" | "lg";
 
 const base =
-  "inline-flex items-center justify-center gap-2 rounded-full font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55 select-none whitespace-nowrap";
+  "inline-flex items-center justify-center gap-2 rounded-full font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55 select-none text-center sm:whitespace-nowrap";
 const variants: Record<Variant, string> = {
   primary: "bg-leaf-700 text-white hover:bg-leaf-800 active:bg-leaf-800",
   secondary: "border border-mist-200 bg-white text-ink-900 hover:bg-mist-100",
@@ -18,9 +18,9 @@ const variants: Record<Variant, string> = {
   "outline-light": "border border-leaf-400/70 text-white hover:bg-leaf-500/15",
 };
 const sizes: Record<Size, string> = {
-  sm: "min-h-9 px-3.5 text-sm",
-  md: "min-h-11 px-5 text-sm",
-  lg: "min-h-12 px-6 text-base",
+  sm: "min-h-10 px-3.5 py-1.5 text-sm sm:min-h-9",
+  md: "min-h-11 px-5 py-2 text-sm",
+  lg: "min-h-12 px-6 py-2 text-base",
 };
 
 export function buttonClass(variant: Variant = "primary", size: Size = "md", extra?: string) {
