@@ -1,7 +1,8 @@
 /**
  * Landing page: a single focused survey carousel, nothing else to scroll (CLAUDE.md visual
- * contract). Open and upcoming surveys in the API's approved default order (chronological
- * by start, oldest first); the API decides what each viewer may discover.
+ * contract). Open and upcoming surveys, most recently published first, so the newest one is
+ * centred on arrival; the API decides what each viewer may discover. The visitor stays on
+ * the same survey when the list is refreshed underneath them (D-055).
  */
 import { useQuery } from "@tanstack/react-query";
 import { Compass } from "lucide-react";
@@ -17,13 +18,29 @@ import { ActiveSurveyCard, PeekSurveyCard, SideSurveyCard } from "./SurveyCards"
 
 export function HomePage() {
   const { me, viewerKey } = useAuth();
-  const [index, setIndex] = useState(0);
   const query = useQuery({
     queryKey: ["surveys", "carousel", viewerKey],
-    queryFn: ({ signal }) => surveysApi.list({ status: ["ACTIVE", "SCHEDULED"], page_size: 20 }, { signal }),
+    queryFn: ({ signal }) =>
+      surveysApi.list(
+        { status: ["ACTIVE", "SCHEDULED"], ordering: "-published_at", page_size: 20 },
+        { signal },
+      ),
   });
   const items = query.data?.results ?? [];
-  const safeIndex = items.length ? Math.min(index, items.length - 1) : 0;
+  // The current survey is remembered by id, not position: a newly published one is inserted
+  // in front without moving the view. Its last position is the fallback if it disappears.
+  const [current, setCurrent] = useState<{ id: string; index: number } | null>(null);
+  const found = current ? items.findIndex((s) => s.id === current.id) : -1;
+  const index = found >= 0 ? found : Math.max(0, Math.min(current?.index ?? 0, items.length - 1));
+  const shown = items[index];
+  // Pin only once the list is fresh, so a cached list does not decide what "newest" is.
+  if (shown && !query.isFetching && (current?.id !== shown.id || current.index !== index)) {
+    setCurrent({ id: shown.id, index });
+  }
+  const select = (next: number) => {
+    const survey = items[next];
+    if (survey) setCurrent({ id: survey.id, index: next });
+  };
   const firstName = (me?.display_name || "").split(/\s+/)[0];
 
   return (
@@ -69,8 +86,8 @@ export function HomePage() {
         <Carousel
           items={items}
           label="Open and upcoming surveys"
-          index={safeIndex}
-          onIndexChange={setIndex}
+          index={index}
+          onIndexChange={select}
           getKey={(s) => s.id}
           getTitle={(s) => s.title}
           renderActive={(s) => <ActiveSurveyCard survey={s} />}

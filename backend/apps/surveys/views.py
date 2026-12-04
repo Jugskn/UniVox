@@ -153,6 +153,13 @@ class SurveyViewSet(viewsets.ReadOnlyModelViewSet):
     ordering_fields = ["starts_at", "ends_at", "published_at", "title"]
     ordering = ["starts_at", "id"]
 
+    def filter_queryset(self, queryset):
+        # A final unique key, so equal timestamps (and page boundaries) order the same way
+        # every time, whichever ?ordering= was asked for.
+        queryset = super().filter_queryset(queryset)
+        order = queryset.query.order_by
+        return queryset if "id" in order else queryset.order_by(*order, "id")
+
     def get_queryset(self):
         return _with_relations(discoverable_surveys(self.request.user)).annotate(
             question_total=Count("questions", distinct=True)

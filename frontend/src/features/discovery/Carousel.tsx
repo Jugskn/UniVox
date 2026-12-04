@@ -7,16 +7,14 @@
  * A drag never counts as a click on the card; a still press does. The new card slides in
  * from the side it came from.
  *
- * Phones (below md): a native horizontal scroll-snap track. The finger drags the cards,
- * the browser snaps one card at a time (`snap-always`), ~14 px of each neighbour stays
- * visible as a swipe cue, vertical scrolling is untouched, and there are no arrow buttons.
- * The browser itself cancels the click that would follow a drag, so swiping never opens a
- * card; a tap on a card or its buttons does. Alternatives to swiping: the pagination dots,
- * Left/Right/Home/End while focus is inside, and visually hidden Previous/Next buttons for
- * screen readers. While the track scrolls, each card's scale and opacity follow its distance
- * from the centre (written straight to the DOM in an animation frame: no React render per
- * frame); the peeking edges keep their ~14 px because neighbours shrink toward the centre.
- * Motion is instant, and the interpolation off, under prefers-reduced-motion.
+ * Phones (below md): a continuous, circular swipe carousel with one card centred and the edge
+ * of each neighbour showing. Every survey is one element, placed by its circular distance
+ * from the current one (no cloned slides, so no duplicate requests or subscriptions), and the
+ * same pointer drag as on desktop moves them. `touch-action: pan-y pinch-zoom` leaves vertical
+ * scrolling and zooming to the browser. A drag never opens a card; tapping a neighbour brings
+ * it to the centre. Arrows, dots and Left/Right/Home/End are the alternatives to swiping.
+ * Positions are written straight to the DOM in animation frames (no React render per frame);
+ * motion between cards is instant, and the scale and fade off, under prefers-reduced-motion.
  */
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
@@ -26,7 +24,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -68,32 +65,32 @@ function useMedia(query: string): boolean {
   );
 }
 
-/** The slide whose centre is closest to the viewport centre: where a snap will settle. */
-export function nearestSlide(centers: number[], viewportCenter: number): number {
-  let best = 0;
-  let bestDistance = Infinity;
-  centers.forEach((c, i) => {
-    const d = Math.abs(c - viewportCenter);
-    if (d < bestDistance) {
-      best = i;
-      bestDistance = d;
-    }
-  });
-  return best;
-}
-
-/** Card width leaves ~14 px of each neighbour visible (22 px edge padding - 8 px gap). */
-/** Mobile interpolation: a card one slide away from the centre is this much smaller / fainter. */
+/** Mobile: the gap between cards, and how much smaller / fainter a neighbour is. */
+const GAP_PX = 8;
 const PEEK_SCALE = 0.05;
 const PEEK_FADE = 0.2;
-/** Desktop drag: movement before a press becomes a drag, and what counts as "move on". */
+const SLIDE_MS = 280;
+/** Drag: movement before a press becomes a drag, and what counts as "move on". */
 const DRAG_START_PX = 8;
 const DRAG_COMMIT_PX = 60;
 const FLICK_PX_PER_MS = 0.45;
 
-/** Distance (in slides, capped at 1) of a slide's centre from the viewport centre. */
-export function slideDistance(slideCenter: number, slideWidth: number, viewportCenter: number): number {
-  return Math.min(1, Math.abs(slideCenter - viewportCenter) / Math.max(1, slideWidth));
+/**
+ * Where slide ``i`` sits, in slides from the centre, when slide ``index`` is current and the
+ * view has moved ``shift`` slides towards the next one. Circular: the last card is the
+ * first card's left neighbour. With two surveys the single other card is on ``side``.
+ */
+export function slideOffset(
+  i: number,
+  index: number,
+  shift: number,
+  count: number,
+  side: 1 | -1 = 1,
+): number {
+  if (count < 2) return 0;
+  if (count === 2) return (i === index ? 0 : side) - shift;
+  const wrapped = (((i - index - shift) % count) + count) % count;
+  return wrapped > count / 2 ? wrapped - count : wrapped;
 }
 
 interface Drag {
@@ -105,11 +102,6 @@ interface Drag {
   velocity: number;
   dragging: boolean;
 }
-
-const TRACK_VARS = {
-  "--slide": "min(calc(100vw - 44px), 26rem)",
-  paddingInline: "calc((100vw - var(--slide)) / 2)",
-} as CSSProperties;
 
 export function Carousel<T>({
   items,
@@ -131,17 +123,11 @@ export function Carousel<T>({
   const enterFrom = useRef<"next" | "prev" | null>(null);
   const track = useRef<HTMLDivElement>(null);
   const frame = useRef(0);
-  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /**
-   * A programmatic scroll (dots, keys) in flight: a pause on the way is not a decision by
-   * the user. Jumps over more than one card are instant, because Chrome stops a smooth
-   * scroll at the first intermediate `snap-always` card; and `scroll-snap-type` is never
-   * toggled, since restoring it makes Chrome re-snap to a stale target on the next layout.
-   */
-  const heading = useRef<{ index: number; left: number; retries: number } | null>(null);
-  const endTravel = useCallback(() => {
-    heading.current = null;
-  }, []);
+  /** Phone view state, outside React: how far the cards are between two surveys. */
+  const view = useRef({ index, shift: 0, side: 1 as 1 | -1, dragFrom: 0 });
+  /** The step of a change made here (arrows, dots, keys, swipe), for its animation. */
+  const pendingStep = useRef(0);
+  const refocus = useRef(false);
   const [announce, setAnnounce] = useState("");
 
   const announceFor = useCallback(
@@ -155,36 +141,96 @@ export function Carousel<T>({
   const go = (next: number) => {
     if (!count) return;
     const wrapped = ((next % count) + count) % count;
-    enterFrom.current = next > index ? "next" : next < index ? "prev" : null;
+    if (wrapped === index) return;
+    enterFrom.current = next > index ? "next" : "prev";
+    pendingStep.current = next - index;
+    // The card holding focus is about to become a neighbour: keep the keyboard in the carousel.
+    refocus.current = Boolean(track.current?.contains(document.activeElement));
     onIndexChange(wrapped);
     announceFor(wrapped);
   };
 
-  // Phones: scale and fade each card by its distance from the centre, once per frame.
+  // Phones: place, scale and fade every card for the current view state.
   const paint = useCallback(() => {
-    frame.current = 0;
     const el = track.current;
     if (!el) return;
-    const center = el.scrollLeft + el.clientWidth / 2;
-    for (const child of el.children) {
-      const c = child as HTMLElement;
-      const mid = c.offsetLeft + c.offsetWidth / 2;
-      const d = reduceMotion ? 0 : slideDistance(mid, c.offsetWidth + 8, center);
+    const { index: at, shift, side } = view.current;
+    const slides = [...el.children] as HTMLElement[];
+    slides.forEach((slide, i) => {
+      const offset = slideOffset(i, at, shift, slides.length, side);
+      const d = reduceMotion ? 0 : Math.min(1, Math.abs(offset));
+      const x = offset * (slide.offsetWidth + GAP_PX);
+      const scale = d < 0.001 ? "" : ` scale(${(1 - PEEK_SCALE * d).toFixed(4)})`;
       // No transform at rest: it would make the card a containing block for its contents.
-      c.style.transform = d < 0.001 ? "" : `scale(${(1 - PEEK_SCALE * d).toFixed(4)})`;
-      c.style.transformOrigin = mid > center ? "left center" : "right center";
-      c.style.opacity = d < 0.001 ? "" : (1 - PEEK_FADE * d).toFixed(3);
-    }
+      slide.style.transform = Math.abs(offset) < 0.001 ? "" : `translate3d(${x.toFixed(1)}px, 0, 0)${scale}`;
+      slide.style.transformOrigin = offset > 0 ? "left center" : "right center"; // keeps the peek
+      slide.style.opacity = d < 0.001 ? "" : (1 - PEEK_FADE * d).toFixed(3);
+      slide.style.visibility = Math.abs(offset) > 1.5 ? "hidden" : "";
+    });
   }, [reduceMotion]);
-  const schedulePaint = useCallback(() => {
-    if (!frame.current && typeof requestAnimationFrame !== "undefined") {
-      frame.current = requestAnimationFrame(paint);
+
+  const stopSlide = useCallback(() => {
+    if (frame.current) cancelAnimationFrame(frame.current);
+    frame.current = 0;
+  }, []);
+
+  /** Phones: glide from the current shift back to rest on the current card. */
+  const settle = useCallback(() => {
+    stopSlide();
+    const from = view.current.shift;
+    if (!from || reduceMotion || typeof requestAnimationFrame === "undefined") {
+      view.current.shift = 0;
+      paint();
+      return;
     }
-  }, [paint]);
+    paint();
+    let started = 0;
+    const tick = (now: number) => {
+      started ||= now;
+      const t = Math.min(1, (now - started) / SLIDE_MS);
+      view.current.shift = t === 1 ? 0 : from * (1 - t) ** 3; // ease-out
+      paint();
+      frame.current = t === 1 ? 0 : requestAnimationFrame(tick);
+    };
+    frame.current = requestAnimationFrame(tick);
+  }, [paint, reduceMotion, stopSlide]);
+
+  useEffect(() => stopSlide, [stopSlide]);
+
+  // Phones: a new current card slides in from where it was; any other change (a refresh that
+  // reorders the list, a resize, a jump across several cards) is placed without motion.
   useLayoutEffect(() => {
-    if (mobile) paint();
-  }, [mobile, count, index, paint]);
-  useEffect(() => () => void (frame.current && cancelAnimationFrame(frame.current)), []);
+    const step = pendingStep.current;
+    pendingStep.current = 0;
+    const v = view.current;
+    if (!mobile) {
+      v.index = index;
+      v.shift = 0;
+      return;
+    }
+    if (v.index !== index && Math.abs(step) === 1) {
+      v.shift = Math.max(-1, Math.min(1, v.shift - step));
+      v.side = step > 0 ? -1 : 1;
+    } else if (v.index !== index) {
+      v.shift = 0;
+      v.side = 1;
+    }
+    v.index = index;
+    if (!drag.current) settle();
+    if (refocus.current) {
+      refocus.current = false;
+      (track.current?.children[index] as HTMLElement | undefined)?.focus({ preventScroll: true });
+    }
+  }, [index, mobile, count, settle]);
+
+  // Cards change size with the viewport, orientation, fonts and live results.
+  useEffect(() => {
+    const el = track.current;
+    if (!mobile || !el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => paint());
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [mobile, count, paint]);
 
   // Desktop: the new card slides in from the side it came from. The element is kept (not
   // re-keyed) so keyboard focus inside the carousel survives; the animation is restarted.
@@ -197,78 +243,6 @@ export function Carousel<T>({
     void el.offsetWidth; // restart the animation
     el.classList.add(`carousel-enter-${from}`);
   }, [index, mobile]);
-
-  // Phones: keep the scroll position on the current card (dots, keys, hidden buttons).
-  useEffect(() => {
-    const el = track.current;
-    if (!mobile || !el) return;
-    const slide = el.children[index] as HTMLElement | undefined;
-    if (!slide) return;
-    const left = slide.offsetLeft + slide.offsetWidth / 2 - el.clientWidth / 2;
-    if (Math.abs(el.scrollLeft - left) > 2) {
-      const cards = Math.abs(el.scrollLeft - left) / (slide.offsetWidth + 8);
-      const behavior = reduceMotion || cards > 1.5 ? "auto" : "smooth";
-      heading.current = { index, left, retries: 0 };
-      el.scrollTo({ left, behavior });
-    }
-    // Only when the target card changes; the user's own scrolling must not be fought.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index, mobile, count]);
-
-  // A resize or rotation re-lays the cards out and the browser may re-snap to a stale card:
-  // put the track back on the current one.
-  const indexRef = useRef(index);
-  useEffect(() => {
-    indexRef.current = index;
-  });
-  useEffect(() => {
-    const el = track.current;
-    if (!mobile || !el || typeof ResizeObserver === "undefined") return;
-    const recenter = () => {
-      const slide = el.children[indexRef.current] as HTMLElement | undefined;
-      if (!slide) return;
-      const left = slide.offsetLeft + slide.offsetWidth / 2 - el.clientWidth / 2;
-      if (Math.abs(el.scrollLeft - left) > 2) el.scrollTo({ left, behavior: "auto" });
-    };
-    const observer = new ResizeObserver(() =>
-      requestAnimationFrame(() => {
-        recenter();
-        schedulePaint();
-      }),
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [mobile, count, schedulePaint]);
-
-  useEffect(() => () => void (settle.current && clearTimeout(settle.current)), []);
-
-  // The current card changes only once the scrolling settles, never mid-drag.
-  const onTrackScroll = () => {
-    schedulePaint();
-    if (settle.current) clearTimeout(settle.current);
-    settle.current = setTimeout(() => {
-      const el = track.current;
-      if (!el) return;
-      const centers = [...el.children].map(
-        (c) => (c as HTMLElement).offsetLeft + (c as HTMLElement).offsetWidth / 2,
-      );
-      const next = nearestSlide(centers, el.scrollLeft + el.clientWidth / 2);
-      const travel = heading.current;
-      if (travel) {
-        if (Math.abs(el.scrollLeft - travel.left) <= 2 || next === travel.index) return endTravel();
-        if (travel.retries < 3) {
-          travel.retries += 1; // came to rest short of the target: carry on
-          el.scrollTo({ left: travel.left, behavior: reduceMotion ? "auto" : "smooth" });
-          return;
-        }
-        endTravel(); // give up and follow where the view actually is
-      }
-      if (next !== index) {
-        onIndexChange(next);
-        announceFor(next);
-      }
-    }, 90);
-  };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
@@ -288,7 +262,7 @@ export function Carousel<T>({
     }
   };
 
-  // Desktop / tablet: the main card follows the pointer (written to the DOM, no re-render).
+  // The main card (desktop) or the whole row (phones) follows the pointer, written to the DOM.
   const place = (dx: number, animate: boolean) => {
     const el = stage.current;
     if (!el) return;
@@ -297,14 +271,32 @@ export function Carousel<T>({
     el.style.transform = dx ? `translate3d(${dx}px, 0, 0)` : "";
     el.style.opacity = dx ? String(1 - Math.min(Math.abs(dx) / 600, 0.35)) : "";
   };
+  const follow = (dx: number) => {
+    if (!mobile) return place(dx, false);
+    const card = track.current?.children[index] as HTMLElement | undefined;
+    const width = (card?.offsetWidth || 320) + GAP_PX;
+    const v = view.current;
+    v.shift = Math.max(-1, Math.min(1, v.dragFrom - dx / width));
+    if (v.shift) v.side = v.shift > 0 ? 1 : -1;
+    paint();
+  };
+  const springBack = () => (mobile ? settle() : place(0, true));
   const endDrag = (row?: HTMLElement) => {
     drag.current = null;
     if (row) row.style.userSelect = "";
+  };
+  /** A press that turned out not to be a drag may have interrupted a glide: finish it. */
+  const release = (row: HTMLElement) => {
+    endDrag(row);
+    if (mobile && view.current.shift) settle();
   };
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     if (drag.current) return; // a second finger is ignored
     if ((e.target as HTMLElement).closest("input, textarea, select")) return;
+    stopSlide();
+    view.current.dragFrom = view.current.shift;
+    suppressClick.current = false;
     drag.current = {
       id: e.pointerId,
       x: e.clientX,
@@ -322,7 +314,7 @@ export function Carousel<T>({
     const dy = e.clientY - d.y;
     if (!d.dragging) {
       // Mostly vertical: the page is being scrolled, not the carousel.
-      if (Math.abs(dy) > DRAG_START_PX && Math.abs(dy) > Math.abs(dx)) return endDrag();
+      if (Math.abs(dy) > DRAG_START_PX && Math.abs(dy) > Math.abs(dx)) return release(e.currentTarget);
       if (Math.abs(dx) < DRAG_START_PX || Math.abs(dx) < Math.abs(dy) * 1.2) return;
       d.dragging = true;
       e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -332,42 +324,68 @@ export function Carousel<T>({
     if (dt > 0) d.velocity = 0.8 * ((e.clientX - d.lastX) / dt) + 0.2 * d.velocity;
     d.lastX = e.clientX;
     d.lastT = e.timeStamp;
-    place(dx, false);
+    follow(dx);
   };
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
-    endDrag(e.currentTarget);
     if (!d || d.id !== e.pointerId) return;
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
     if (d.dragging) {
+      endDrag(e.currentTarget);
       // The click that follows a drag must not open the card.
       suppressClick.current = true;
       setTimeout(() => (suppressClick.current = false), 0);
       const flick = Math.abs(d.velocity) > FLICK_PX_PER_MS && Math.abs(dx) > 20;
       if (Math.abs(dx) > DRAG_COMMIT_PX || flick) {
-        place(0, false);
+        if (!mobile) place(0, false);
         go(index + (dx < 0 ? 1 : -1));
       } else {
-        place(0, true); // spring back
+        springBack();
       }
       return;
     }
+    release(e.currentTarget);
     // A quick swipe that produced no move events (some touch screens).
     if (e.pointerType !== "mouse" && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      suppressClick.current = true;
+      setTimeout(() => (suppressClick.current = false), 0);
       go(index + (dx < 0 ? 1 : -1));
     }
   };
   const onPointerCancel = (e: PointerEvent<HTMLDivElement>) => {
     if (!drag.current || drag.current.id !== e.pointerId) return;
-    if (drag.current.dragging) place(0, true);
+    const { dragging } = drag.current;
     endDrag(e.currentTarget);
+    if (dragging || mobile) springBack();
+  };
+  // Taking capture makes the touched child lose its implicit capture, and that bubbles here:
+  // only the row losing its own capture ends the gesture.
+  const onLostPointerCapture = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.target === e.currentTarget) onPointerCancel(e);
   };
   const onClickCapture = (e: MouseEvent<HTMLDivElement>) => {
     if (!suppressClick.current) return;
     suppressClick.current = false;
     e.preventDefault();
     e.stopPropagation();
+  };
+  /** Phones: neighbours are inert, so a tap on one arrives at the row itself. */
+  const onTrackClick = (e: MouseEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget || count < 2) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const card = e.currentTarget.children[index] as HTMLElement;
+    const fromCentre = e.clientX - (box.left + box.width / 2);
+    if (Math.abs(fromCentre) > card.offsetWidth / 2) go(index + Math.sign(fromCentre));
+  };
+  const gestures = {
+    onPointerDown,
+    onPointerMove,
+    onPointerUp,
+    onPointerCancel,
+    onLostPointerCapture,
+    onClickCapture,
+    onDragStart: (e: { preventDefault: () => void }) => e.preventDefault(),
   };
 
   const prev = count > 1 ? items[(index - 1 + count) % count] : undefined;
@@ -376,8 +394,24 @@ export function Carousel<T>({
   const arrow =
     "flex size-11 shrink-0 items-center justify-center rounded-full border border-white/40 bg-forest-950/60 text-white backdrop-blur transition hover:border-leaf-300 hover:bg-forest-800 disabled:opacity-40";
 
+  const arrowButton = (step: 1 | -1) => (
+    <button
+      type="button"
+      className={arrow}
+      onClick={() => go(index + step)}
+      disabled={count < 2}
+      aria-label={step < 0 ? "Previous survey" : "Next survey"}
+    >
+      {step < 0 ? (
+        <ChevronLeft aria-hidden className="size-5" />
+      ) : (
+        <ChevronRight aria-hidden className="size-5" />
+      )}
+    </button>
+  );
+
   const dots = count > 1 && (
-    <div className="mt-6 flex flex-wrap justify-center gap-1" aria-label="Choose a survey">
+    <div className="flex min-w-0 flex-wrap justify-center gap-1" aria-label="Choose a survey">
       {items.map((item, i) => (
         <button
           key={getKey(item)}
@@ -415,21 +449,14 @@ export function Carousel<T>({
 
       {mobile ? (
         <>
-          {/* Screen-reader alternatives to swiping; visually hidden, so no arrows on screen. */}
-          <button type="button" className="sr-only" onClick={() => go(index - 1)} disabled={count < 2}>
-            Previous survey
-          </button>
-          <button type="button" className="sr-only" onClick={() => go(index + 1)} disabled={count < 2}>
-            Next survey
-          </button>
+          {/* Pointer gestures only; arrows, dots and keys are the accessible controls. */}
+          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
           <div
             ref={track}
             data-testid="swipe-track"
-            onScroll={onTrackScroll}
-            onTouchStart={endTravel}
-            onWheel={endTravel}
-            style={TRACK_VARS}
-            className="scrollbar-none relative -mx-4 flex snap-x snap-mandatory items-start gap-2 overflow-x-auto overscroll-x-contain py-2 sm:-mx-6"
+            {...gestures}
+            onClick={onTrackClick}
+            className="relative -mx-4 grid touch-pan-y touch-pinch-zoom grid-cols-1 overflow-clip py-2 sm:-mx-6"
           >
             {items.map((item, i) => (
               <div
@@ -439,38 +466,29 @@ export function Carousel<T>({
                 aria-label={`Survey ${i + 1} of ${count}`}
                 aria-current={i === index ? "true" : undefined}
                 data-active={i === index ? "true" : undefined}
-                className="w-[var(--slide)] shrink-0 snap-center snap-always"
+                inert={i !== index}
+                tabIndex={-1}
+                className="col-start-1 row-start-1 w-[min(calc(100%-44px),26rem)] min-w-0 self-start justify-self-center rounded-[1.4rem] outline-none"
               >
                 {i === index || !renderPeek ? renderActive(item) : renderPeek(item)}
               </div>
             ))}
           </div>
-          {dots}
           {count > 1 && (
-            <p className="mt-1 text-center text-xs text-white/60">Swipe left or right to explore surveys</p>
+            <>
+              <div className="mt-4 flex items-center justify-between gap-2">
+                {arrowButton(-1)}
+                {dots}
+                {arrowButton(1)}
+              </div>
+              <p className="mt-2 text-center text-xs text-white/70">Swipe left or right to explore surveys</p>
+            </>
           )}
         </>
       ) : (
         <>
-          <div
-            className="relative flex touch-pan-y items-center justify-center gap-3 md:gap-6"
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerCancel={onPointerCancel}
-            onLostPointerCapture={onPointerCancel}
-            onClickCapture={onClickCapture}
-            onDragStart={(e) => e.preventDefault()}
-          >
-            <button
-              type="button"
-              className={cn(arrow, "md:static")}
-              onClick={() => go(index - 1)}
-              disabled={count < 2}
-              aria-label="Previous survey"
-            >
-              <ChevronLeft aria-hidden className="size-5" />
-            </button>
+          <div className="relative flex touch-pan-y items-center justify-center gap-3 md:gap-6" {...gestures}>
+            {arrowButton(-1)}
 
             {prev && count > 1 && (
               <button
@@ -508,17 +526,9 @@ export function Carousel<T>({
               </button>
             )}
 
-            <button
-              type="button"
-              className={cn(arrow, "md:static")}
-              onClick={() => go(index + 1)}
-              disabled={count < 2}
-              aria-label="Next survey"
-            >
-              <ChevronRight aria-hidden className="size-5" />
-            </button>
+            {arrowButton(1)}
           </div>
-          {dots}
+          {dots && <div className="mt-6">{dots}</div>}
         </>
       )}
     </div>
