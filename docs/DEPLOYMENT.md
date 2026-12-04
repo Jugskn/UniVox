@@ -139,9 +139,16 @@ twice) and creates a verified administrator directly (D-047). Exact steps and th
 `docs/OWNER_DEPLOYMENT_CHECKLIST.md` section 9a.
 
 ### 4.7 Optional: GENES
-Add `GEMINI_API_KEY` in Render. Free-tier Google may use prompts to improve products (D-040), the UI
-already warns creators not to enter personal data, and per-creator throttling is 10/hour. No live call is
-made until you authorise it. Keep `GEMINI_MODEL=gemini-3.5-flash-lite` unless `genes_model_unavailable` appears.
+Add `GEMINI_API_KEY` in Render (the key only: no quotes, spaces or placeholder). Free-tier Google may use prompts
+to improve products (D-040) and the UI already warns creators not to enter personal data. No live call is made
+until you authorise it. Keep `GEMINI_MODEL=gemini-3.5-flash-lite` unless `genes_model_unavailable` appears.
+Per-creator limits are in D-054; leave `UNIVOX_THROTTLE_GENES_USER` unset unless you mean to override 40/hour.
+
+**If GENES answers `genes_unavailable`:** search the Render logs for `GENES configuration invalid` (a setting was
+refused before any call) or `GENES provider returned HTTP` (the line names status, reason and model; it never
+contains the key). `API_KEY_INVALID` or `ACCESS_TOKEN_TYPE_UNSUPPORTED` means the key value is wrong: copy a key
+from AI Studio (current "auth key", restricted to the Gemini API) into Render and redeploy or restart the service.
+`FAILED_PRECONDITION` or `PERMISSION_DENIED` points at the Google project or account, not at UniVox.
 
 ## 5. Security configuration summary
 
@@ -323,7 +330,7 @@ Use only **synthetic** membership records and accounts. Tick, date and note each
 - [ ] Unauthorized or wrong-Origin socket refused; reconnect after Render spin-down/restart.
 
 **G. GENES (only with owner authorisation for live calls)**
-- [ ] Generate, regenerate, edit draft, save; error paths (quota, bad key) show friendly messages; throttle 10/h.
+- [ ] Generate, regenerate, edit draft, save; error paths (quota, bad key) show friendly messages with a retry countdown (limits: D-054).
 
 **H. Operations**
 - [ ] Maintenance workflow green hourly; a scheduled-start survey activates; retention run recorded (admin maintenance view).

@@ -659,3 +659,12 @@ suite, Ruff, migration check, OpenAPI and E2E (46/46) pass; owner acceptance pen
 - [x] **Accreditation abuse prevention (2026-11-26, D-050):** one blocking request per account (lock + partial unique constraint, safe pre-check migration), confirmed withdrawal, per-account/IP submission throttle, account-page status panel. Backend tests incl. real concurrency; Vitest panel tests.
 - [x] **Bulk membership management (2026-11-26, D-051):** additive import with NEW/UNCHANGED/UPDATE/INVALID/CONFLICT preview, reviewed updates, SHA-pinned confirmation, no silent reactivation, roster stats, registration status/filter, CSV template, import history from the audit log. No migration. Backend and Vitest tests pass.
 - [x] **Greeting hand (2026-11-26):** interactive waving hand beside the carousel greeting; Vitest + Playwright check at 320/1440.
+
+## Post-evaluation refinements `[~]` (2026-12-04; **not deployed**)
+Made after the academic evaluation; its questionnaires, logs, workbooks and results are unchanged.
+- [x] GENES configuration handling, error classification, allowances and cooldowns, required `options` in the
+      provider schema, frontend failure states and countdown (D-054).
+- [x] Newest-published-first carousel; circular phone carousel (D-055).
+- [x] Phone layout pass over public, participant, creator and administrator screens.
+- [ ] **OWNER:** check the Render GENES settings and logs (`docs/DEPLOYMENT.md` 4.7), push, deploy, then verify one
+      production generation. The production GENES failure is not claimed fixed until then.

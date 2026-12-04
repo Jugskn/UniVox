@@ -115,37 +115,30 @@ frontend/
   swallowed in the capture phase, so a drag never opens a survey; a still press does. The new card
   slides in from the side it came from (280 ms CSS keyframe, restarted on the same element so
   keyboard focus inside the carousel survives).
-- **Phones: native horizontal swipe.** A scroll-snap track (`snap-x snap-mandatory`,
-  `snap-always` on every card, `overscroll-x-contain`): the card follows the finger, the browser
-  snaps to exactly one card, vertical page scrolling is untouched, and the browser cancels the
-  click that would follow a drag, so swiping never opens a survey while taps on a card, its
-  button or its links do. Card width is `min(100vw - 44px, 26rem)` with 22 px edge padding and
-  an 8 px gap, so **14 px of each neighbour** shows (276 px card at 320, 346 px at 390). The
-  current card is the one nearest the track centre once scrolling has settled for 90 ms (never
-  mid-drag; past the halfway point), so nothing is committed by a short drag. There are **no arrow
-  buttons**; alternatives are the pagination dots, Left/Right/Home/End, and two visually hidden
-  Previous/Next buttons for screen readers. Changes are announced politely. A hint "Swipe left
-  or right to explore surveys" sits under the dots. Under `prefers-reduced-motion`
-  programmatic moves (dots, keys) scroll instantly. Swiping stops at the first and last survey
-  (no wrap); keyboard and the hidden buttons wrap, as on desktop.
-- **Programmatic moves (dots, keys).** One card away scrolls smoothly; further jumps are
-  instant, because Chrome stops a smooth scroll at the first intermediate `snap-always`
-  card. While such a move is travelling, a pause is not treated as a decision (it resumes, up
-  to three times); a touch or wheel cancels it. `scroll-snap-type` is never toggled. A
-  `ResizeObserver` puts the track back on the current card after a resize or rotation, because
-  the browser can otherwise re-snap to a stale card.
-- **Depth interpolation (D-049).** On every scroll frame (one `requestAnimationFrame` per frame,
-  DOM writes only) each slide gets `scale(1 - 0.05·d)` and `opacity 1 - 0.2·d`, `d` being its
-  distance from the track centre in slides (capped at 1). Neighbours shrink toward the centre
-  (`transform-origin` on the near edge), so the 14 px peek is kept; the centred card has no
-  transform at rest. Off under `prefers-reduced-motion`. Momentum: the browser's native
-  scroll-snap physics, one card per flick (`snap-always`).
-- **Dots** animate scale and colour (300 ms) instead of swapping sizes.
-- Cards at the ends have a neighbour on one side only (first: right; last: left).
+- **Phones: circular carousel (D-055).** One node per survey, all in the same grid cell, positioned by
+  `slideOffset` (circular distance from the current index). Card width is `min(100% - 44px, 26rem)`, so about 14 px
+  of each neighbour shows; with two surveys the second card waits on the side the finger came from, and with one
+  there are no arrows or dots. Dragging uses the same pointer handlers as desktop (`touch-action: pan-y
+  pinch-zoom`, the click after a drag is swallowed); positions, scale (`1 - 0.05·d`) and opacity (`1 - 0.2·d`) are
+  written to the DOM and settle in 280 ms with `requestAnimationFrame` (instant under reduced motion).
+  `overflow: clip` keeps the page from scrolling sideways. A `ResizeObserver` repaints after a resize or rotation.
+- **Controls.** Previous/Next arrows flank the dots; tapping a visible neighbour edge centres it; Left/Right/Home/End
+  work; changes are announced politely. A hint "Swipe left or right to explore surveys" sits under the dots.
+  Non-current cards are `inert`.
+- **Order and selection.** Newest publication first (`ordering=-published_at`). The visitor's current survey is kept
+  by id across refreshes.
 - **Requests.** Only the current card is `ActiveSurveyCard` (live results, subscription after the
   350 ms delay, known-denial short-circuit). Neighbours are `PeekSurveyCard`: the same card with
-  no results hook, so no REST request and no socket for adjacent cards. The card swaps to the
-  live version when the scroll settles.
+  no results hook, so no REST request and no socket for adjacent cards.
+
+## Phone layout rules (D-055)
+
+- Below 768 px every `input`, `select` and `textarea` is 16 px (`index.css`), so iOS does not zoom on focus.
+- `Dialog` is limited to the dynamic viewport and scrolls its body; on very short screens the whole panel scrolls.
+- Admin `Table` rows stack below 768 px and take their value labels from the `head` prop.
+- Buttons may wrap their label below 640 px; use `flex-wrap` on button rows.
+- `e2e/mobile.spec.ts` checks overflow and field size at 320 and 390 px, dialogs and the drawer, and the carousel
+  at 320, 360, 390 and 430 px.
 
 ## Creator preview (M4.21)
 
