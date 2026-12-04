@@ -65,9 +65,10 @@ test("accreditation request by a member, reviewed by an administrator", async ({
   await dialog.getByLabel(/^Acronym/).fill("ERG");
   await dialog.getByLabel(/^Accreditation reference number/).fill("ACC-E2E-001");
   await dialog.getByRole("button", { name: "Submit request" }).click();
-  const request = member.getByRole("listitem").filter({ hasText: "Ref. ACC-E2E-001" });
+  const request = member.getByRole("group", { name: "Current request" });
   await expect(request).toContainText("E2E Robotics Guild");
-  await expect(request.getByText("pending", { exact: true })).toBeVisible();
+  await expect(request).toContainText("Ref. ACC-E2E-001");
+  await expect(request.getByText("Pending review", { exact: true })).toBeVisible();
 
   const adminCtx = await browser.newContext();
   const admin = await adminCtx.newPage();
@@ -83,12 +84,7 @@ test("accreditation request by a member, reviewed by an administrator", async ({
   await expect(admin.getByRole("button", { name: "Approve E2E Robotics Guild" })).toHaveCount(0); // left the pending list
 
   await member.reload();
-  await expect(
-    member
-      .getByRole("listitem")
-      .filter({ hasText: "Ref. ACC-E2E-001" })
-      .getByText("approved", { exact: true }),
-  ).toBeVisible();
+  await expect(request.getByText("Approved", { exact: true })).toBeVisible();
 
   // Assign the requesting member as creator of the new organization.
   await admin.getByRole("link", { name: "Organizations" }).click();
