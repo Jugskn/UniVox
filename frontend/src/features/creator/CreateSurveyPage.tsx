@@ -20,6 +20,9 @@ export function CreateSurveyPage() {
   const [picked, setOrganization] = useState("");
   const organization = picked || (orgs[0]?.id ?? "");
   const [mode, setMode] = useState<"scratch" | "genes">("scratch");
+  // Once opened, GENES stays mounted (hidden), so switching to manual creation and back keeps
+  // the brief, the generated draft and any cooldown.
+  const [genesOpened, setGenesOpened] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const create = useMutation({
@@ -35,7 +38,7 @@ export function CreateSurveyPage() {
         title="Create Survey"
         subtitle="Start a draft. You can add questions, a cover and audience settings before publishing."
       />
-      <div className="panel max-w-2xl space-y-5 p-6">
+      <div className="panel max-w-2xl space-y-5 p-4 sm:p-6">
         <Field label="Organization" required error={fe.organization}>
           {({ id, describedBy, invalid }) => (
             <Select
@@ -68,7 +71,10 @@ export function CreateSurveyPage() {
               key={value}
               type="button"
               aria-pressed={mode === value}
-              onClick={() => setMode(value)}
+              onClick={() => {
+                setMode(value);
+                if (value === "genes") setGenesOpened(true);
+              }}
               className={cn(
                 "rounded-xl border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-600",
                 mode === value ? "border-leaf-600 bg-leaf-50" : "border-mist-200 bg-white hover:bg-mist-100",
@@ -79,17 +85,21 @@ export function CreateSurveyPage() {
             </button>
           ))}
         </div>
-        {mode === "genes" ? (
-          <GenesPanel
-            organization={organization}
-            onAccepted={(s) =>
-              navigate(`/creator/surveys/${s.id}`, {
-                replace: true,
-                state: { created: true, generated: true },
-              })
-            }
-          />
-        ) : (
+        {genesOpened && (
+          <div hidden={mode !== "genes"}>
+            <GenesPanel
+              organization={organization}
+              onAccepted={(s) =>
+                navigate(`/creator/surveys/${s.id}`, {
+                  replace: true,
+                  state: { created: true, generated: true },
+                })
+              }
+              onCreateManually={() => setMode("scratch")}
+            />
+          </div>
+        )}
+        {mode === "scratch" && (
           <form
             className="space-y-5"
             noValidate

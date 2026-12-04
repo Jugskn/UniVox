@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { Loader2, RefreshCw, Sparkles } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { creatorApi, genesApi } from "@/api/endpoints";
 import { ApiError, errorMessage } from "@/api/errors";
@@ -65,18 +65,62 @@ export async function saveGeneratedDraft(
   return survey;
 }
 
+/** Configuration problems: only an administrator can fix these. */
+const SETUP_CODES = new Set(["genes_unavailable", "genes_model_unavailable"]);
+
+const FAILURE_TITLES: Record<string, string> = {
+  genes_unavailable: "GENES has a setup problem",
+  genes_model_unavailable: "GENES has a setup problem",
+  genes_quota_exhausted: "The free GENES quota is used up",
+  genes_limit_reached: "Hourly GENES allowance reached",
+  genes_cooldown: "GENES is paused for a moment",
+  throttled: "GENES is paused for a moment",
+  genes_in_progress: "GENES is still working",
+};
+
+/** Seconds left of a server-announced cooldown; ``start`` begins (or clears) one. */
+function useCooldown() {
+  const [clock, setClock] = useState<{ until: number; now: number } | null>(null);
+  useEffect(() => {
+    if (!clock || clock.now >= clock.until) return;
+    const timer = setTimeout(
+      () => setClock({ until: clock.until, now: Date.now() }),
+      Math.min(1000, clock.until - clock.now),
+    );
+    return () => clearTimeout(timer);
+  }, [clock]);
+  return {
+    announced: clock !== null,
+    remaining: clock ? Math.max(0, Math.ceil((clock.until - clock.now) / 1000)) : 0,
+    start(seconds: number | null) {
+      const now = Date.now();
+      setClock(seconds ? { until: now + seconds * 1000, now } : null);
+    },
+  };
+}
+
+function countdown(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
 export function GenesPanel({
   organization,
   onAccepted,
+  onCreateManually,
 }: {
   organization: string;
   onAccepted: (survey: CreatorSurvey) => void;
+  onCreateManually: () => void;
 }) {
   const [prompt, setPrompt] = useState("");
   const [count, setCount] = useState(8);
   const [language, setLanguage] = useState<SurveyLanguage>("en");
   const [audience, setAudience] = useState("");
   const [draft, setDraft] = useState<GeneratedSurvey | null>(null);
+
+  const cooldown = useCooldown();
+  // Set synchronously, so a second click cannot start a request before the button disables.
+  const running = useRef(false);
 
   const generate = useMutation({
     mutationFn: () =>
@@ -87,7 +131,12 @@ export function GenesPanel({
         language,
         audience: audience.trim(),
       }),
+    onMutate: () => cooldown.start(null),
     onSuccess: setDraft,
+    onError: (error) => cooldown.start(error instanceof ApiError ? error.retryAfterSeconds : null),
+    onSettled: () => {
+      running.current = false;
+    },
   });
   const accept = useMutation({
     mutationFn: (d: GeneratedSurvey) => saveGeneratedDraft(organization, d),
@@ -96,6 +145,38 @@ export function GenesPanel({
   const fe = generate.error instanceof ApiError ? generate.error.fieldErrors : {};
   const valid = prompt.trim().length >= 10 && count >= 1 && count <= MAX_COUNT && !!organization;
   const busy = generate.isPending || accept.isPending;
+  const canGenerate = valid && !busy && cooldown.remaining === 0;
+
+  function start() {
+    if (!canGenerate || running.current) return;
+    running.current = true;
+    generate.mutate();
+  }
+
+  const code = generate.error instanceof ApiError ? generate.error.code : "";
+  const failure = generate.isError && !Object.keys(fe).length && (
+    <div className="space-y-2">
+      <Alert tone="error" live title={FAILURE_TITLES[code] ?? "GENES couldn't generate a draft"}>
+        <p>{errorMessage(generate.error)}</p>
+        {SETUP_CODES.has(code) && (
+          <p>An administrator needs to fix this, so repeated attempts won&apos;t help.</p>
+        )}
+        <p>
+          Your description and choices are kept.{" "}
+          <button type="button" onClick={onCreateManually} className="text-left font-semibold underline">
+            Create the survey manually
+          </button>
+        </p>
+      </Alert>
+      {cooldown.announced && (
+        <p className="text-sm font-medium text-ink-800">
+          {cooldown.remaining > 0
+            ? `You can try again in ${countdown(cooldown.remaining)}.`
+            : "You can try again now."}
+        </p>
+      )}
+    </div>
+  );
 
   return (
     <div className="space-y-5">
@@ -110,7 +191,7 @@ export function GenesPanel({
         noValidate
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
-          if (valid && !busy) generate.mutate();
+          start();
         }}
       >
         <Field
@@ -181,18 +262,21 @@ export function GenesPanel({
           )}
         </Field>
 
-        {generate.isError && !Object.keys(fe).length && (
-          <Alert tone="error" live title="GENES couldn't generate a draft">
-            {errorMessage(generate.error)} You can also start from scratch.
-          </Alert>
-        )}
-
         {!draft && (
-          <div className="flex justify-end">
-            <Button type="submit" loading={generate.isPending} disabled={!valid}>
-              <Sparkles className="size-4" aria-hidden /> Generate survey
-            </Button>
-          </div>
+          <>
+            {failure}
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                loading={generate.isPending}
+                disabled={!canGenerate}
+                className="w-full sm:w-auto"
+              >
+                {!generate.isPending && <Sparkles className="size-4" aria-hidden />}
+                {generate.isPending ? "Generating…" : "Generate survey"}
+              </Button>
+            </div>
+          </>
         )}
       </form>
 
@@ -206,7 +290,7 @@ export function GenesPanel({
       {draft && (
         <section
           aria-label="Generated survey preview"
-          className="space-y-4 rounded-2xl border border-leaf-600/25 bg-leaf-50/60 p-5"
+          className="space-y-4 rounded-2xl border border-leaf-600/25 bg-leaf-50/60 p-3 wrap-anywhere sm:p-5"
         >
           <header>
             <p className="text-xs font-semibold uppercase tracking-wide text-leaf-700">
@@ -242,15 +326,20 @@ export function GenesPanel({
               {errorMessage(accept.error)}
             </Alert>
           )}
-          <div className="flex flex-wrap justify-end gap-3">
+          {failure}
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button type="button" variant="ghost" disabled={busy} onClick={onCreateManually}>
+              Create manually instead
+            </Button>
             <Button
               type="button"
               variant="secondary"
-              disabled={busy || !valid}
+              disabled={!canGenerate}
               loading={generate.isPending}
-              onClick={() => generate.mutate()}
+              onClick={start}
             >
-              <RefreshCw className="size-4" aria-hidden /> Regenerate
+              {!generate.isPending && <RefreshCw className="size-4" aria-hidden />}
+              {generate.isPending ? "Generating…" : "Regenerate"}
             </Button>
             <Button
               type="button"

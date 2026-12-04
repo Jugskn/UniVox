@@ -269,9 +269,10 @@ REST_FRAMEWORK = {
         # Phase 3: submissions, revisions and withdrawals per account and per IP.
         "responses_user": env("UNIVOX_THROTTLE_RESPONSES_USER", "60/hour"),
         "responses_ip": env("UNIVOX_THROTTLE_RESPONSES_IP", "300/hour"),
-        # Phase 5: GENES generation calls per creator account (free-tier quota is small).
         "maintenance_trigger": env("UNIVOX_THROTTLE_MAINTENANCE_TRIGGER", "60/hour"),
-        "genes_user": env("UNIVOX_THROTTLE_GENES_USER", "10/hour"),
+        # GENES: every request by a creator account, including invalid ones (abuse bound).
+        # Successful drafts and failed provider calls have their own limits (D-054).
+        "genes_user": env("UNIVOX_THROTTLE_GENES_USER", "40/hour"),
         # D-050: accreditation request submissions (rolling hour).
         "accreditation_user": env("UNIVOX_THROTTLE_ACCREDITATION_USER", "5/hour"),
         "accreditation_ip": env("UNIVOX_THROTTLE_ACCREDITATION_IP", "30/hour"),
@@ -365,6 +366,11 @@ UNIVOX_GENES = {
     # "" = model default (minimal on gemini-3.5-flash-lite). Else minimal/low/medium/high.
     "THINKING_LEVEL": env("UNIVOX_GENES_THINKING_LEVEL", ""),
     "MAX_RETRIES": env_int("UNIVOX_GENES_MAX_RETRIES", 1),
+    # D-054, per creator account: usable drafts per hour, and provider calls that cost
+    # quota without producing a draft (invalid output, timeout, provider fault).
+    "SUCCESS_PER_HOUR": env_int("UNIVOX_GENES_SUCCESS_PER_HOUR", 10),
+    "FAILURES_PER_WINDOW": env_int("UNIVOX_GENES_FAILURES_PER_WINDOW", 5),
+    "FAILURE_WINDOW_SECONDS": env_int("UNIVOX_GENES_FAILURE_WINDOW_SECONDS", 600),
 }
 UNIVOX_COVER = {
     # Must stay below UNIVOX_MAX_REQUEST_BYTES (multipart overhead included).
