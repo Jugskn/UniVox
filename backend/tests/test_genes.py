@@ -543,13 +543,13 @@ def test_retry_is_skipped_when_the_time_budget_is_spent(survey_env, provider, mo
 # --- Configuration hygiene, classification, allowances and cooldowns (D-054) -----------------
 
 
-def google_error(code, status_name, reason="", retry=""):
+def google_error(code, status_name, reason="", retry="", message="zebra detail"):
     details = []
     if reason:
         details.append({"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": reason})
     if retry:
         details.append({"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": retry})
-    payload = {"error": {"status": status_name, "message": "zebra detail", "details": details}}
+    payload = {"error": {"status": status_name, "message": message, "details": details}}
     return urllib.error.HTTPError(
         genes.API_ROOT, code, "x", {}, io.BytesIO(json.dumps(payload).encode())
     )
@@ -615,6 +615,35 @@ def test_rejected_key_is_diagnosed_and_not_retried_by_later_requests(
     assert second.json()["error"]["code"] == "genes_unavailable"
     assert second["Retry-After"] == "200"
     assert len(provider.requests) == 1  # the provider was not asked again
+
+
+@pytest.mark.parametrize(
+    ("code", "status_name"), [(400, "FAILED_PRECONDITION"), (403, "PERMISSION_DENIED")]
+)
+def test_precondition_messages_are_logged_but_not_returned(
+    survey_env, provider, caplog, code, status_name
+):
+    sentence = "User location is not supported for the API use."
+    provider.queue = [google_error(code, status_name, message=sentence)]
+    response = post(survey_env)
+    assert response.json()["error"]["code"] == "genes_unavailable"
+    assert f"HTTP {code} {status_name}" in caplog.text
+    assert f"message={sentence}" in caplog.text
+    assert "location" not in response.content.decode()
+
+
+def test_logged_provider_message_is_sanitised(survey_env, provider, caplog):
+    hostile = (
+        f"Denied for {SECRET} on projects/123456789012 (owner@example.com)\n"
+        "ERROR forged line, see https://console.example.com/x?key=abc " + "tail " * 100
+    )
+    provider.queue = [google_error(403, "PERMISSION_DENIED", message=hostile)]
+    post(survey_env)
+    [line] = [r.getMessage() for r in caplog.records if "provider returned" in r.getMessage()]
+    for private in (SECRET, "123456789012", "owner@example.com", "https://", "\n"):
+        assert private not in line
+    assert "Denied for [redacted]" in line
+    assert len(line.split("message=")[1]) <= 200
 
 
 def test_corrected_configuration_is_not_held_back(survey_env, provider, settings):

@@ -776,7 +776,9 @@ D-026, D-029 and D-030 are kept in their *History* lines.
   without choices and fail validation. `options` is now required and the prompt states the rule for each type.
 - **Configuration:** stray spaces/quotes and a `models/` prefix are removed; an empty, placeholder or non-ASCII key,
   a malformed model name or an unknown thinking level is refused without calling the provider. Logs carry the
-  provider status, error reason and model, never the key, prompt or response text.
+  provider status, error reason and model, never the key, prompt or response text. For `FAILED_PRECONDITION` and
+  `PERMISSION_DENIED` only, a sanitised copy of Google's message is logged (added 2026-12-04 after production
+  logged `FAILED_PRECONDITION` without a reason; location, billing and project causes share that status).
 - **Rate limiting** (replaces the 10/hour of D-040, which also counted rejected and failed requests):
   request throttle 40/hour per account; 10 successful drafts per hour; 5 provider failures that cost a call
   (invalid output, timeout, provider fault) per 10 minutes; one generation per account at a time (atomic cache

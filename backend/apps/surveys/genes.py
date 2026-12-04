@@ -270,15 +270,35 @@ _PROVIDER = "The AI service is having trouble right now. Try again later or crea
 
 @dataclass(frozen=True)
 class ProviderError:
-    """The machine-readable parts of Google's error body. Free text is never kept."""
+    """What is kept of Google's error body: its enums, the retry delay and, for a few
+    statuses only, a sanitised copy of its message."""
 
     status: str = ""
     reason: str = ""
     retry_seconds: int | None = None
+    message: str = ""
 
 
 def _enum(value) -> str:
     return value if isinstance(value, str) and re.fullmatch(r"[A-Z0-9_]{3,60}", value) else ""
+
+
+# Statuses that share one enum between different causes (caller location, billing, project
+# state, key permissions), so only Google's sentence tells them apart. Other messages,
+# notably INVALID_ARGUMENT ones, can quote the request and are never kept.
+_EXPLAINED_STATUSES = {"FAILED_PRECONDITION", "PERMISSION_DENIED"}
+_SENSITIVE = re.compile(r"https?://\S+|\S+@\S+|\S*\d{6,}\S*|[A-Za-z0-9_.\-]{24,}")
+
+
+def _safe_message(value) -> str:
+    """One short printable line without the key, links, addresses, numbers or tokens."""
+    if not isinstance(value, str):
+        return ""
+    text = " ".join(value.split())  # a single line cannot forge further log entries
+    if api_key():
+        text = text.replace(api_key(), "[redacted]")
+    text = _SENSITIVE.sub("[redacted]", text)
+    return "".join(c for c in text if c.isprintable())[:200]
 
 
 def _provider_error(exc: urllib.error.HTTPError) -> ProviderError:
@@ -292,18 +312,20 @@ def _provider_error(exc: urllib.error.HTTPError) -> ProviderError:
             delay = re.fullmatch(r"(\d{1,6})(?:\.\d+)?s", str(detail.get("retryDelay", "")))
             if delay:
                 retry = int(delay.group(1))
+        message = _safe_message(error.get("message")) if name in _EXPLAINED_STATUSES else ""
     except Exception:
         return ProviderError()
-    return ProviderError(name, reason, retry)
+    return ProviderError(name, reason, retry, message)
 
 
 def _map_http_error(code: int, error: ProviderError) -> GenesError:
     logger.warning(
-        "GENES provider returned HTTP %s %s reason=%s model=%s",
+        "GENES provider returned HTTP %s %s reason=%s model=%s message=%s",
         code,
         error.status,
         error.reason or "-",
         model_name(),
+        error.message or "-",
     )
     unavailable = status.HTTP_503_SERVICE_UNAVAILABLE
     if code == 429:

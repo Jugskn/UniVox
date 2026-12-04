@@ -145,10 +145,12 @@ until you authorise it. Keep `GEMINI_MODEL=gemini-3.5-flash-lite` unless `genes_
 Per-creator limits are in D-054; leave `UNIVOX_THROTTLE_GENES_USER` unset unless you mean to override 40/hour.
 
 **If GENES answers `genes_unavailable`:** search the Render logs for `GENES configuration invalid` (a setting was
-refused before any call) or `GENES provider returned HTTP` (the line names status, reason and model; it never
-contains the key). `API_KEY_INVALID` or `ACCESS_TOKEN_TYPE_UNSUPPORTED` means the key value is wrong: copy a key
+refused before any call) or `GENES provider returned HTTP` (the line names status, reason and model, plus Google's
+sanitised message for `FAILED_PRECONDITION` and `PERMISSION_DENIED`; it never contains the key or the prompt). `API_KEY_INVALID` or `ACCESS_TOKEN_TYPE_UNSUPPORTED` means the key value is wrong: copy a key
 from AI Studio (current "auth key", restricted to the Gemini API) into Render and redeploy or restart the service.
-`FAILED_PRECONDITION` or `PERMISSION_DENIED` points at the Google project or account, not at UniVox.
+`FAILED_PRECONDITION` or `PERMISSION_DENIED`: read `message=`. `User location is not supported` means Google
+rejected the server's network location (Render's outbound addresses are shared per region); a billing or project
+sentence points at the Google project. Neither is fixed by changing the model.
 
 ## 5. Security configuration summary
 
