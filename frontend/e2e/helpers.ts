@@ -15,7 +15,7 @@ const API = `${ORIGIN}/api/v1`;
 /** Signs in through the UI (exercises the real login form, CSRF and session cookie). */
 export async function loginUi(page: Page, email: string, password = PASSWORD) {
   await page.goto("/login");
-  await page.getByLabel("University email").fill(email);
+  await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).not.toHaveURL(/\/login/);

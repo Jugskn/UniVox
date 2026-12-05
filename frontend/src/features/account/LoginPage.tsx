@@ -12,7 +12,7 @@ import { Field, Input } from "@/components/ui/Form";
 import { AuthLayout } from "./AuthLayout";
 
 const schema = z.object({
-  email: z.string().trim().min(1, "Enter your university email.").email("Enter a valid email address."),
+  email: z.string().trim().min(1, "Enter your email address.").email("Enter a valid email address."),
   password: z.string().min(1, "Enter your password."),
 });
 type Values = z.infer<typeof schema>;
@@ -43,17 +43,14 @@ export function LoginPage() {
   });
 
   return (
-    <AuthLayout
-      title="Sign in"
-      subtitle="Use your @cmu.edu.ph university account, or your administrator account."
-    >
+    <AuthLayout title="Sign in" subtitle="Welcome back to UniVox.">
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {rootError && (
           <Alert dark tone="error" live>
             {rootError}
           </Alert>
         )}
-        <Field dark label="University email" error={errors.email?.message} required>
+        <Field dark label="Email address" error={errors.email?.message} required>
           {({ id, describedBy, invalid }) => (
             <Input
               dark
@@ -80,18 +77,24 @@ export function LoginPage() {
             />
           )}
         </Field>
+        <div className="flex justify-end text-sm">
+          <Link
+            to="/forgot-password"
+            className="-my-2 inline-flex min-h-10 items-center text-leaf-300 underline-offset-2 hover:underline"
+          >
+            Forgot password?
+          </Link>
+        </div>
         <Button type="submit" className="w-full" size="lg" loading={isSubmitting}>
           Sign in
         </Button>
       </form>
-      <div className="mt-4 flex flex-wrap justify-between gap-x-4 text-sm [&>a]:inline-flex [&>a]:min-h-10 [&>a]:items-center">
-        <Link to="/forgot-password" className="text-leaf-300 underline-offset-2 hover:underline">
-          Forgot password?
-        </Link>
-        <Link to="/register" className="text-leaf-300 underline-offset-2 hover:underline">
+      <p className="mt-4 text-center text-sm text-white/70">
+        New to UniVox?{" "}
+        <Link to="/register" className="inline-block py-2 text-leaf-300 underline">
           Create an account
         </Link>
-      </div>
+      </p>
     </AuthLayout>
   );
 }

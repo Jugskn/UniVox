@@ -21,6 +21,8 @@ interface Props {
   verifyOtp: (email: string, code: string) => Promise<{ ticket: string; expires_in_seconds: number }>;
   complete: (ticket: string, password: string, displayName: string) => Promise<unknown>;
   withDisplayName: boolean;
+  emailHint: string;
+  footer: { prompt: string; link: string };
   sentNotice: ReactNode;
   completeLabel: string;
   done: ReactNode;
@@ -41,6 +43,8 @@ export function OtpFlow({
   verifyOtp,
   complete,
   withDisplayName,
+  emailHint,
+  footer,
   sentNotice,
   completeLabel,
   done,
@@ -130,13 +134,7 @@ export function OtpFlow({
       )}
       {step === "email" && (
         <form onSubmit={sendCode} noValidate className="space-y-4">
-          <Field
-            dark
-            label="University email"
-            hint="Only @cmu.edu.ph addresses can register."
-            error={fieldErrors.email}
-            required
-          >
+          <Field dark label="University email" hint={emailHint} error={fieldErrors.email} required>
             {({ id, describedBy, invalid }) => (
               <Input
                 dark
@@ -159,11 +157,9 @@ export function OtpFlow({
       {step === "code" && (
         <form onSubmit={checkCode} noValidate className="space-y-4">
           <Alert dark tone="info">
-            {sentNotice} <span className="font-semibold">{email}</span>. The code expires in 10 minutes.
+            {sentNotice} <span className="font-semibold">{email}</span>. It expires in 10 minutes; check your
+            spam or junk folder too.
           </Alert>
-          <p className="text-sm text-white/80">
-            Didn&apos;t receive your verification code? Please check your spam or junk folder.
-          </p>
           <Field dark label="6-digit code" error={fieldErrors.code} required>
             {({ id, describedBy, invalid }) => (
               <Input
@@ -270,9 +266,9 @@ export function OtpFlow({
         </form>
       )}
       <p className="text-center text-sm text-white/70">
-        Already have an account?{" "}
-        <Link to="/login" className="text-leaf-300 underline">
-          Sign in
+        {footer.prompt}{" "}
+        <Link to="/login" className="inline-block py-2 text-leaf-300 underline">
+          {footer.link}
         </Link>
       </p>
     </div>

@@ -191,7 +191,7 @@ describe("cold-start recovery", () => {
       "GET /api/v1/health/ready": { body: { status: "ok" } },
     });
     renderApp(<LoginPage />, { route: "/login", path: "/login" });
-    fireEvent.change(await screen.findByLabelText(/University email/), {
+    fireEvent.change(await screen.findByLabelText(/Email address/), {
       target: { value: "ana@cmu.edu.ph" },
     });
     fireEvent.change(screen.getByLabelText(/Password/), { target: { value: "pw-123456789" } });
@@ -218,7 +218,7 @@ describe("cold-start recovery", () => {
       "POST /api/v1/auth/login": { status: 503 },
     });
     renderApp(<LoginPage />, { route: "/login", path: "/login" });
-    fireEvent.change(await screen.findByLabelText(/University email/), {
+    fireEvent.change(await screen.findByLabelText(/Email address/), {
       target: { value: "ana@cmu.edu.ph" },
     });
     fireEvent.change(screen.getByLabelText(/Password/), { target: { value: "pw-123456789" } });

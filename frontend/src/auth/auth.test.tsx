@@ -39,7 +39,7 @@ describe("authentication", () => {
     });
     renderApp(<LoginPage />, { route: "/login", path: "/login" });
     const user = userEvent.setup();
-    await user.type(await screen.findByLabelText(/University email/), "ana@cmu.edu.ph");
+    await user.type(await screen.findByLabelText(/Email address/), "ana@cmu.edu.ph");
     await user.type(screen.getByLabelText(/Password/), "wrong-password");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("don't match a verified account");
@@ -54,7 +54,7 @@ describe("authentication", () => {
     });
     const { router } = renderApp(<LoginPage />, { route: "/login", path: "/login?next=%2Fmy-responses" });
     const user = userEvent.setup();
-    await user.type(await screen.findByLabelText(/University email/), "ana@cmu.edu.ph");
+    await user.type(await screen.findByLabelText(/Email address/), "ana@cmu.edu.ph");
     await user.type(screen.getByLabelText(/Password/), "correct-horse-battery");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/my-responses"));
@@ -70,7 +70,7 @@ describe("authentication", () => {
     });
     const { router } = renderApp(<LoginPage />, { route: "/login", path: "/login" });
     const user = userEvent.setup();
-    await user.type(await screen.findByLabelText(/University email/), "univox.platform@gmail.com");
+    await user.type(await screen.findByLabelText(/Email address/), "univox.platform@gmail.com");
     await user.type(screen.getByLabelText(/Password/), "correct-horse-battery");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/admin"));

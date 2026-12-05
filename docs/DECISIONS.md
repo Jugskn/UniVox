@@ -851,3 +851,12 @@ D-026, D-029 and D-030 are kept in their *History* lines.
   and model that produced a draft.
 - **Evaluation record:** the completed GENES evaluation was run with Gemini under the earlier instructions. It is not
   restated and says nothing about Groq. Groq verification is separate: `docs/GENES_DUAL_PROVIDER_EVIDENCE.md`.
+
+## D-058 Compact authentication pages - Implemented (2026-12-05, final refinement; not deployed)
+- **Change:** sign-in, registration and password recovery use one centered form. The brand panel, long introduction
+  and feature cards are removed; each step keeps a one-line subtitle, the instructions it needs and links to the
+  other authentication pages. The sign-in field is labelled "Email address" (independent administrators may use an
+  address outside the institutional domain); registration and recovery keep "University email".
+- **Unchanged:** authentication logic, eligibility, administrator accounts, OTP rules, sessions and backend security.
+- **Also:** the OpenAPI summary of `POST creator/surveys/generate/` had been attached to the creator colleges
+  endpoint by a misplaced decorator; both summaries are corrected and the exported schema regenerated.
