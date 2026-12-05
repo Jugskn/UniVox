@@ -123,8 +123,8 @@ function Radios({
 
 function Section({ title, children, locked }: { title: string; children: ReactNode; locked?: boolean }) {
   return (
-    <section className="space-y-4 border-t border-mist-200 pt-5 first:border-0 first:pt-0">
-      <h3 className="flex items-center gap-2 font-semibold">
+    <section className="space-y-3 border-t border-mist-200 pt-4 first:border-0 first:pt-0 xl:grid xl:grid-cols-[11rem_minmax(0,1fr)] xl:gap-6 xl:space-y-0 sm:pt-5">
+      <h3 className="flex flex-wrap items-center gap-2 self-start font-semibold">
         {title}
         {locked && (
           <span className="inline-flex items-center gap-1 text-xs font-normal text-ink-500">
@@ -132,7 +132,7 @@ function Section({ title, children, locked }: { title: string; children: ReactNo
           </span>
         )}
       </h3>
-      {children}
+      <div className="min-w-0 space-y-4">{children}</div>
     </section>
   );
 }
@@ -329,7 +329,7 @@ export function SettingsForm({ survey }: { survey: CreatorSurvey }) {
             Student year levels{" "}
             <span className="font-normal text-ink-500">(none = all; faculty are never limited by year)</span>
           </legend>
-          <div className="mt-2 flex flex-wrap gap-4">
+          <div className="mt-2 grid grid-cols-3 gap-3 sm:flex sm:flex-wrap sm:gap-4">
             {[1, 2, 3, 4, 5, 6].map((y) => (
               <Checkbox
                 key={y}
@@ -440,7 +440,13 @@ export function SettingsForm({ survey }: { survey: CreatorSurvey }) {
           Settings saved.
         </p>
       )}
-      <div className="flex justify-end gap-3">
+      <div
+        className={cn(
+          "-mx-3 -mb-3 flex justify-end gap-2 rounded-b-2xl border-t border-mist-200 bg-white px-3 py-2.5 sm:-mx-5 sm:-mb-5 sm:gap-3 sm:px-5 sm:py-3",
+          // The bar follows the reader only while there is something to save.
+          dirty && "sticky bottom-0 z-10 pb-[max(0.625rem,env(safe-area-inset-bottom))]",
+        )}
+      >
         <Button
           type="button"
           variant="ghost"
