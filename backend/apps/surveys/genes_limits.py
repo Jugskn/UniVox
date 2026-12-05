@@ -1,13 +1,15 @@
 """GENES allowances and cooldowns (D-054).
 
 The request throttle on the view bounds how often an account may ask at all. This module
-decides whether a *provider call* may happen, and separates what a call produced:
+decides whether a *generation* may happen, and separates what it produced. A generation may
+call more than one provider (D-057) but counts once:
 
-* a usable draft counts against the hourly allowance;
-* a call that cost quota without a draft (invalid output, timeout, provider fault) counts
-  against a short failure window, so failures never lock a creator out for an hour;
-* a rejected configuration or exhausted quota is nobody's fault: nothing is counted, and
-  GENES stops calling the provider for everyone until the cooldown ends.
+* a usable draft counts against the hourly allowance, whichever provider wrote it;
+* a generation that cost quota without a draft (invalid output, timeout, provider fault,
+  refusal) counts against a short failure window, so failures never lock a creator out for
+  an hour;
+* a rejected configuration or exhausted quota is nobody's fault: nothing is counted.
+  The cooldowns that protect each provider are in ``genes.availability``.
 
 One generation per account runs at a time (an atomic cache ``add``), which is what makes
 the counters safe against concurrent requests. Counters share the throttle cache (D-022).
@@ -28,8 +30,6 @@ from . import genes
 
 _HOUR = 3600
 _PREFIX = "genes:v1"
-# Failures that reached (or tried to reach) the provider and may have consumed quota.
-_COSTLY = {"genes_invalid_output", "genes_timeout", "genes_provider_error"}
 
 
 def _cfg() -> dict:
@@ -58,34 +58,10 @@ def _remember(key: str, window: int, now: float) -> list[float]:
     return stamps
 
 
-def _block_key() -> str:
-    return f"{_PREFIX}:block:{genes.config_fingerprint()}"
-
-
-def _check_block(now: float) -> None:
-    """A recent configuration or quota rejection: answer without calling the provider."""
-    block = throttle_cache.get(_block_key())
-    if not block or block["until"] <= now:
-        return
-    wait = max(1, math.ceil(block["until"] - now))
-    raise genes.GenesError(block["code"], block["message"], block["status"], retry_after=wait)
-
-
-def _start_block(error: genes.GenesError, now: float) -> None:
-    block = {
-        "code": error.get_codes(),
-        "message": str(error.detail),
-        "status": error.status_code,
-        "until": now + error.block_seconds,
-    }
-    throttle_cache.set(_block_key(), block, error.block_seconds)
-
-
-def guarded_generate(user_pk, req: genes.GenerationRequest) -> dict:
+def guarded_generate(user_pk, req: genes.GenerationRequest) -> genes.GenerationResult:
     """``genes.generate_survey`` within the account's allowances."""
-    genes.check_configuration()
+    genes.check_availability()
     now = time.time()
-    _check_block(now)
 
     cfg = _cfg()
     ident = hashlib.sha256(f"user:{user_pk}".encode()).hexdigest()[:32]
@@ -120,19 +96,16 @@ def guarded_generate(user_pk, req: genes.GenerationRequest) -> dict:
                 retry_after=wait,
             )
         try:
-            draft = genes.generate_survey(req)
+            result = genes.generate_survey(req)
         except genes.GenesError as error:
-            after = time.time()
-            if error.block_seconds:
-                _start_block(error, after)
-            elif error.get_codes() in _COSTLY:
+            if error.code in genes.COSTLY_CODES:
+                after = time.time()
                 failed = _remember(failed_key, window, after)
                 # If that was the last one allowed, say now how long the pause is.
-                error.set_retry_after(
-                    _wait_for_room(failed, cfg["FAILURES_PER_WINDOW"], window, after) or None
-                )
+                pause = _wait_for_room(failed, cfg["FAILURES_PER_WINDOW"], window, after)
+                error.set_retry_after(max(pause, error.wait or 0) or None)
             raise
         _remember(done_key, _HOUR, time.time())
-        return draft
+        return result
     finally:
         throttle_cache.delete(lock)

@@ -72,6 +72,7 @@ const FAILURE_TITLES: Record<string, string> = {
   genes_unavailable: "GENES has a setup problem",
   genes_model_unavailable: "GENES has a setup problem",
   genes_quota_exhausted: "The free GENES quota is used up",
+  genes_refused: "GENES declined this request",
   genes_limit_reached: "Hourly GENES allowance reached",
   genes_cooldown: "GENES is paused for a moment",
   throttled: "GENES is paused for a moment",
@@ -200,7 +201,7 @@ export function GenesPanel({
         <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-950">
           <p className="font-semibold">AI-generated content may be inaccurate</p>
           <p>
-            Review every question. Your description is sent to Google&apos;s Gemini service, so don&apos;t
+            Review every question. Your description may be processed by Google Gemini or Groq, so don&apos;t
             enter personal or confidential information. Nothing is saved until you choose &ldquo;Use this
             draft&rdquo;.
           </p>

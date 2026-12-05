@@ -83,7 +83,7 @@ class GenerateSurveyView(generics.GenericAPIView):
         body = self.get_serializer(data=request.data)
         body.is_valid(raise_exception=True)
         data = body.validated_data
-        draft = genes_limits.guarded_generate(
+        result = genes_limits.guarded_generate(
             request.user.pk,
             genes.GenerationRequest(
                 prompt=data["prompt"],
@@ -97,9 +97,13 @@ class GenerateSurveyView(generics.GenericAPIView):
             actor=request.user,
             target=data["organization"],
             request=request,
-            payload={"question_count": len(draft["questions"]), "model": genes.model_name()},
+            payload={
+                "question_count": len(result.draft["questions"]),
+                "provider": result.provider,
+                "model": result.model,
+            },
         )
-        response = Response(GeneratedSurveySerializer(draft).data)
+        response = Response(GeneratedSurveySerializer(result.draft).data)
         response["Cache-Control"] = "no-store"
         return response
 

@@ -4,9 +4,9 @@ import { CREATOR, loginUi } from "./helpers";
 
 /**
  * GENES in the browser against the real backend. The provider is NEVER contacted: the e2e API
- * container has no Gemini key, and the browser-to-GENES call is stubbed here with a response of
- * the exact shape the backend validates. Draft creation then runs through the real, ordinary
- * creator endpoints. Live Gemini generation stays an owner-operated check (PHASE6_EVIDENCE.md).
+ * container has no AI provider key, and the browser-to-GENES call is stubbed here with a response
+ * of the exact shape the backend validates. Draft creation then runs through the real, ordinary
+ * creator endpoints. Live generation stays an owner-operated check (PHASE6_EVIDENCE.md).
  */
 const GENERATED = {
   title: "E2E GENES library survey",
@@ -146,7 +146,7 @@ for (const [name, status, code, message, expected] of [
   });
 }
 
-test("the e2e API has no Gemini key: an unstubbed request reports GENES unavailable", async ({ page }) => {
+test("the e2e API has no AI key: an unstubbed request reports GENES unavailable", async ({ page }) => {
   await openGenes(page);
   await page.getByRole("button", { name: /Generate survey/ }).click();
   await expect(page.getByRole("alert")).toContainText(/not configured/i);

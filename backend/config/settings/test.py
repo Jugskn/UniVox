@@ -23,5 +23,5 @@ UNIVOX_RESULTS = {
     "NOTIFY_COALESCE_SECONDS": 0.0,
     "ENTITLEMENT_RETENTION_DAYS": 1461,  # the approved default (D-036)
 }
-# Tests must never reach Google, even when the developer's .env holds a real key (D-040).
-UNIVOX_GENES = {**UNIVOX_GENES, "API_KEY": ""}
+# Tests must never reach an AI provider, even when the developer's .env holds real keys.
+UNIVOX_GENES = {**UNIVOX_GENES, "GEMINI_API_KEY": "", "GROQ_API_KEY": ""}

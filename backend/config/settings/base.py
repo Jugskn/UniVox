@@ -354,15 +354,25 @@ UNIVOX_SURVEY = {
     "MIN_OPTIONS": 2,
     "MAX_OPTIONS": env_int("UNIVOX_SURVEY_MAX_OPTIONS", 20),
 }
-# Phase 5 GENES: Gemini free tier only. The key is read from the backend environment and is
-# never serialised, logged or returned (see apps/surveys/genes.py).
+# Phase 5 GENES: free tiers only (Google Gemini and GroqCloud, D-040/D-057). Keys are read
+# from the backend environment and are never serialised, logged or returned (see
+# apps/surveys/genes/).
 UNIVOX_GENES = {
-    "API_KEY": env("GEMINI_API_KEY", ""),
-    "MODEL": env("GEMINI_MODEL", "gemini-3.5-flash-lite"),
+    # Priority for automatic failover; a provider without a key is skipped.
+    "PROVIDER_ORDER": env("UNIVOX_GENES_PROVIDER_ORDER", "") or "gemini,groq",
+    "GEMINI_API_KEY": env("GEMINI_API_KEY", ""),
+    "GEMINI_MODEL": env("GEMINI_MODEL", "") or "gemini-3.5-flash-lite",
+    "GROQ_API_KEY": env("GROQ_API_KEY", ""),
+    "GROQ_MODEL": env("GROQ_MODEL", "") or "openai/gpt-oss-20b",
     "MAX_PROMPT_CHARS": env_int("UNIVOX_GENES_MAX_PROMPT_CHARS", 1500),
     "MAX_QUESTIONS": env_int("UNIVOX_GENES_MAX_QUESTIONS", 25),
     "MAX_OUTPUT_TOKENS": env_int("UNIVOX_GENES_MAX_OUTPUT_TOKENS", 6000),
+    # Total for one generation, and the most one provider may take while another waits.
     "TIMEOUT_SECONDS": env_int("UNIVOX_GENES_TIMEOUT_SECONDS", 60),
+    "PROVIDER_TIMEOUT_SECONDS": env_int("UNIVOX_GENES_PROVIDER_TIMEOUT_SECONDS", 35),
+    # This many outage-like failures in a row pause that provider for the cooldown.
+    "OUTAGE_THRESHOLD": env_int("UNIVOX_GENES_OUTAGE_THRESHOLD", 3),
+    "OUTAGE_COOLDOWN_SECONDS": env_int("UNIVOX_GENES_OUTAGE_COOLDOWN_SECONDS", 60),
     # "" = model default (minimal on gemini-3.5-flash-lite). Else minimal/low/medium/high.
     "THINKING_LEVEL": env("UNIVOX_GENES_THINKING_LEVEL", ""),
     "MAX_RETRIES": env_int("UNIVOX_GENES_MAX_RETRIES", 1),

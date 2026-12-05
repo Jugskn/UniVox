@@ -58,10 +58,17 @@ services:
         sync: false
       - key: DEFAULT_FROM_EMAIL # a Mailjet-verified sender, e.g. UniVox <sender@gmail.com>
         sync: false
-      - key: GEMINI_API_KEY # optional: empty = GENES reports "unavailable"
+      # GENES, optional: a provider without a key is skipped; with neither, "unavailable".
+      - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
         value: gemini-3.5-flash-lite
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
+      - key: UNIVOX_GENES_PROVIDER_ORDER # Groq first: Gemini rejects this location
+        value: groq,gemini
 
   - type: keyvalue
     name: univox-redis

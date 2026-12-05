@@ -1,4 +1,7 @@
-"""Phase 5 GENES: Gemini-backed survey drafting. The provider is always mocked here."""
+"""Phase 5 GENES through Gemini alone (dual-provider behaviour: test_genes_providers.py).
+
+The provider is always mocked here.
+"""
 
 from __future__ import annotations
 
@@ -13,6 +16,8 @@ from apps.audit.models import AuditEvent
 from apps.organizations.models import OrganizationRepresentative
 from apps.organizations.services import revoke_accreditation
 from apps.surveys import genes
+from apps.surveys.genes.base import MAX_RESPONSE_BYTES
+from apps.surveys.genes.gemini import API_ROOT, GeminiProvider
 from apps.surveys.models import Question, Survey
 
 pytestmark = pytest.mark.django_db
@@ -20,8 +25,14 @@ pytestmark = pytest.mark.django_db
 URL = "/api/v1/creator/surveys/generate/"
 SECRET = "AIzaSy-test-secret-key-0000"
 GENES = {
-    "API_KEY": SECRET,
-    "MODEL": "gemini-3.5-flash-lite",
+    "PROVIDER_ORDER": "gemini,groq",
+    "GEMINI_API_KEY": SECRET,
+    "GEMINI_MODEL": "gemini-3.5-flash-lite",
+    "GROQ_API_KEY": "",
+    "GROQ_MODEL": "openai/gpt-oss-20b",
+    "PROVIDER_TIMEOUT_SECONDS": 35,
+    "OUTAGE_THRESHOLD": 3,
+    "OUTAGE_COOLDOWN_SECONDS": 60,
     "MAX_PROMPT_CHARS": 1500,
     "MAX_QUESTIONS": 25,
     "MAX_OUTPUT_TOKENS": 6000,
@@ -114,7 +125,7 @@ def provider(monkeypatch):
             return item
 
     fake = Fake()
-    monkeypatch.setattr("apps.surveys.genes.urllib.request.urlopen", fake)
+    monkeypatch.setattr("apps.surveys.genes.base.urllib.request.urlopen", fake)
     return fake
 
 
@@ -131,9 +142,7 @@ def body(env, **over):
 
 
 def http_error(code):
-    return urllib.error.HTTPError(
-        genes.API_ROOT, code, "x", {}, io.BytesIO(b"provider secret text")
-    )
+    return urllib.error.HTTPError(API_ROOT, code, "x", {}, io.BytesIO(b"provider secret text"))
 
 
 # --- Happy path and no persistence ---------------------------------------------------------
@@ -181,7 +190,11 @@ def test_request_to_provider_is_minimal_and_key_is_in_header_only(survey_env, pr
 def test_audit_event_records_counts_not_prompt(survey_env, provider):
     survey_env.client("creator").post(URL, body(survey_env), format="json")
     event = AuditEvent.objects.get(action="survey.genes_generated")
-    assert event.payload == {"question_count": 5, "model": "gemini-3.5-flash-lite"}
+    assert event.payload == {
+        "question_count": 5,
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite",
+    }
     assert "library" not in json.dumps(event.payload)
 
 
@@ -279,7 +292,7 @@ def test_per_user_rate_limit(survey_env, provider, monkeypatch):
 
 
 def test_missing_api_key(survey_env, provider, settings):
-    settings.UNIVOX_GENES = {**GENES, "API_KEY": ""}
+    settings.UNIVOX_GENES = {**GENES, "GEMINI_API_KEY": ""}
     response = survey_env.client("creator").post(URL, body(survey_env), format="json")
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "genes_unavailable"
@@ -427,7 +440,7 @@ def test_invalid_ai_output_is_rejected(survey_env, provider, name):
         b'{"candidates": []}',  # blocked or empty
         b"not json at all",
         provider_body(good_draft(), finish="MAX_TOKENS"),  # truncated
-        provider_body(good_draft(), finish="SAFETY"),
+        provider_body(good_draft(), finish="RECITATION"),
     ],
 )
 def test_malformed_provider_envelope_is_rejected(survey_env, provider, raw):
@@ -438,7 +451,7 @@ def test_malformed_provider_envelope_is_rejected(survey_env, provider, raw):
 
 
 def test_oversized_provider_response_is_rejected(survey_env, provider):
-    provider.queue = [FakeResponse(b"x" * (genes._MAX_RESPONSE_BYTES + 10))]
+    provider.queue = [FakeResponse(b"x" * (MAX_RESPONSE_BYTES + 10))]
     response = survey_env.client("creator").post(URL, body(survey_env), format="json")
     assert response.json()["error"]["code"] == "genes_invalid_output"
 
@@ -509,7 +522,7 @@ def test_generated_draft_is_creatable_through_existing_endpoints(survey_env, pro
 
 def test_provider_status_enum_is_logged_without_body_text(survey_env, provider, caplog):
     err = urllib.error.HTTPError(
-        genes.API_ROOT,
+        API_ROOT,
         404,
         "x",
         {},
@@ -523,16 +536,16 @@ def test_provider_status_enum_is_logged_without_body_text(survey_env, provider, 
 
 def test_payload_has_no_sampling_params_and_thinking_is_opt_in(settings):
     req = genes.GenerationRequest("A survey about the library", 3, "en", "")
-    config = genes.build_payload(req)["generationConfig"]
+    config = GeminiProvider().build_request(req)[2]["generationConfig"]
     assert "temperature" not in config and "thinkingConfig" not in config
     settings.UNIVOX_GENES = {**settings.UNIVOX_GENES, "THINKING_LEVEL": "minimal"}
-    config = genes.build_payload(req)["generationConfig"]
+    config = GeminiProvider().build_request(req)[2]["generationConfig"]
     assert config["thinkingConfig"] == {"thinkingLevel": "minimal"}
 
 
 def test_retry_is_skipped_when_the_time_budget_is_spent(survey_env, provider, monkeypatch):
     monkeypatch.setattr(
-        "apps.surveys.genes.time.monotonic", lambda: 58.0 if provider.requests else 0.0
+        "apps.surveys.genes.service.time.monotonic", lambda: 58.0 if provider.requests else 0.0
     )
     provider.queue = [http_error(503)]
     response = survey_env.client("creator").post(URL, body(survey_env), format="json")
@@ -550,9 +563,7 @@ def google_error(code, status_name, reason="", retry="", message="zebra detail")
     if retry:
         details.append({"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": retry})
     payload = {"error": {"status": status_name, "message": message, "details": details}}
-    return urllib.error.HTTPError(
-        genes.API_ROOT, code, "x", {}, io.BytesIO(json.dumps(payload).encode())
-    )
+    return urllib.error.HTTPError(API_ROOT, code, "x", {}, io.BytesIO(json.dumps(payload).encode()))
 
 
 def post(env, **over):
@@ -569,8 +580,8 @@ def clock(monkeypatch):
 def test_pasted_quotes_spaces_and_model_prefix_are_tolerated(survey_env, provider, settings):
     settings.UNIVOX_GENES = {
         **GENES,
-        "API_KEY": f' "{SECRET}" \n',
-        "MODEL": " models/gemini-3.5-flash-lite ",
+        "GEMINI_API_KEY": f' "{SECRET}" \n',
+        "GEMINI_MODEL": " models/gemini-3.5-flash-lite ",
     }
     assert post(survey_env).status_code == 200
     request = provider.requests[0][0]
@@ -581,9 +592,9 @@ def test_pasted_quotes_spaces_and_model_prefix_are_tolerated(survey_env, provide
 @pytest.mark.parametrize(
     "over",
     [
-        {"API_KEY": "<optional>"},
-        {"API_KEY": "two words"},
-        {"MODEL": "Gemini Flash Lite"},
+        {"GEMINI_API_KEY": "<optional>"},
+        {"GEMINI_API_KEY": "two words"},
+        {"GEMINI_MODEL": "Gemini Flash Lite"},
         {"THINKING_LEVEL": "none"},
     ],
 )
@@ -649,7 +660,7 @@ def test_logged_provider_message_is_sanitised(survey_env, provider, caplog):
 def test_corrected_configuration_is_not_held_back(survey_env, provider, settings):
     provider.queue = [google_error(401, "UNAUTHENTICATED")]
     assert post(survey_env).status_code == 503
-    settings.UNIVOX_GENES = {**GENES, "API_KEY": SECRET + "-new"}
+    settings.UNIVOX_GENES = {**GENES, "GEMINI_API_KEY": SECRET + "-new"}
     provider.queue = [FakeResponse(provider_body(good_draft()))]
     assert post(survey_env).status_code == 200
 
@@ -750,7 +761,7 @@ def test_lock_is_released_after_an_unexpected_error(survey_env, provider, monkey
 
 def test_schema_requires_options_on_every_question():
     req = genes.GenerationRequest("A survey about the library", 3, "en", "")
-    schema = genes.build_payload(req)["generationConfig"]["responseSchema"]
+    schema = GeminiProvider().build_request(req)[2]["generationConfig"]["responseSchema"]
     assert "options" in schema["properties"]["questions"]["items"]["required"]
 
 
