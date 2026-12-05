@@ -135,10 +135,21 @@ frontend/
 
 - Below 768 px every `input`, `select` and `textarea` is 16 px (`index.css`), so iOS does not zoom on focus.
 - `Dialog` is limited to the dynamic viewport and scrolls its body; on very short screens the whole panel scrolls.
-- Admin `Table` rows stack below 768 px and take their value labels from the `head` prop.
+- Admin `Table` rows stack by container width (D-056) and take their value labels from the `head` prop.
 - Buttons may wrap their label below 640 px; use `flex-wrap` on button rows.
 - `e2e/mobile.spec.ts` checks overflow and field size at 320 and 390 px, dialogs and the drawer, and the carousel
   at 320, 360, 390 and 430 px.
+
+## Responsive layout rules (D-056)
+
+- Data tables adapt to the width of their own box, not the window: wrap them in a `@container` panel. Admin tables
+  stack below 56rem (`.stack-table` in `index.css`, two or four aligned fields per row); creator survey tables below
+  48rem.
+- Phones: two metrics per row, filters two per line, survey lists as horizontal rows, compact panel padding.
+- Create Survey: setup bar, then two columns from 1024 px (GENES brief and draft; manual form and next steps).
+- The carousel keeps every dot on one line in a strip that scrolls to the current one and shows "n of total".
+  The card is the viewport minus 44 px on phones.
+- Sticky action bars only where there is something to act on (GENES draft; settings with unsaved changes).
 
 ## Creator preview (M4.21)
 

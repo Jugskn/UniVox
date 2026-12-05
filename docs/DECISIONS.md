@@ -804,3 +804,21 @@ D-026, D-029 and D-030 are kept in their *History* lines.
 - **Phone layout pass:** fields are 16 px below 768 px (no zoom on focus), dialogs fit and scroll within the
   viewport, the dashboard drawer has a close button, Escape and focus handling, stacked admin tables name each
   value, and long text wraps. Desktop layout and the visual identity are unchanged.
+
+## D-056 Responsive layout rules and Create Survey workspace - Implemented (2026-12-05, post-evaluation refinement; not deployed)
+- **Release finding:** D-054 and D-055 were never in production. Pull request 1 stayed open; its green CI run was a
+  pull-request run, which by design does not deploy (D-052). Production reported release `1ac515f`.
+- **Shared rules:** admin and creator tables switch between table and stacked rows by the width of their own box
+  (container queries, 56rem and 48rem), so the dashboard sidebar is counted; at 1024 px the membership table had
+  crushed email addresses and cut off Delete. Stacked rows use aligned two- or four-column fields. Metrics are two
+  per row on phones; toolbar filters sit two per line; dashboard content is capped at 96rem.
+- **Create Survey:** a setup bar (organization and start method); manual creation beside a short next-steps list;
+  GENES as brief on the left and loading, placeholder or draft preview on the right from 1024 px, stacked below.
+  The disclaimer is compact and keeps the accuracy, privacy and nothing-saved statements. Functions, validation,
+  cooldowns and API calls are unchanged; the draft is still edited in the builder.
+- **Phones:** survey lists are horizontal rows; long titles are clamped on the carousel card (full on the detail
+  page) and no longer overlap its labels; the carousel keeps its dots on one scrolling line and adds a position count;
+  detail, questionnaire, account, builder and dialogs are tighter. The settings save bar is pinned only while there
+  are unsaved changes.
+- **Not changed:** backend, API, data, eligibility, results rules, GENES configuration, visual identity.
+- **Verification limits:** Chromium emulation only; no physical iOS or Android device.

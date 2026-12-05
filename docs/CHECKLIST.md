@@ -668,3 +668,9 @@ Made after the academic evaluation; its questionnaires, logs, workbooks and resu
 - [x] Phone layout pass over public, participant, creator and administrator screens.
 - [ ] **OWNER:** check the Render GENES settings and logs (`docs/DEPLOYMENT.md` 4.7), push, deploy, then verify one
       production generation. The production GENES failure is not claimed fixed until then.
+
+## Post-evaluation refinement 2: responsive layout (D-056, 2026-12-05)
+- [x] Production release checked: `1ac515f`; D-054/D-055 were unmerged, not cached.
+- [x] Responsive rules, Create Survey workspace and phone layouts implemented (frontend only).
+- [ ] **OWNER:** merge and deploy, confirm `/api/v1/health/live` reports the merge commit, check on real phones.
+- [ ] **OWNER:** after deploy, try GENES once and read the Render log line for the sanitised provider message.
