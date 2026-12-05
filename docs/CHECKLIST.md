@@ -674,3 +674,12 @@ Made after the academic evaluation; its questionnaires, logs, workbooks and resu
 - [x] Responsive rules, Create Survey workspace and phone layouts implemented (frontend only).
 - [ ] **OWNER:** merge and deploy, confirm `/api/v1/health/live` reports the merge commit, check on real phones.
 - [ ] **OWNER:** after deploy, try GENES once and read the Render log line for the sanitised provider message.
+
+## Post-evaluation refinement 3: GENES dual provider (D-057, 2026-12-05; **not deployed**)
+- [x] Provider interface, Groq integration, automatic failover, per-provider cooldown and recovery.
+- [x] Configuration templates, Compose and Render blueprint; privacy notice names both providers.
+- [x] Mocked failure tests, full backend suite, focused frontend tests; live local generations
+      (`docs/GENES_DUAL_PROVIDER_EVIDENCE.md`).
+- [ ] **OWNER:** set the Render variables (`docs/DEPLOYMENT.md` 4.7), pull request, deploy, verify one production
+      generation and its `provider=` log line. Groq from Render is unverified until then.
+- [ ] **OWNER:** have a native Cebuano and Filipino speaker review sample Groq drafts.
