@@ -19,9 +19,13 @@ x-api-env: &api-env
   CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
   CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-http://localhost:5173}
   EMAIL_FILE_PATH: /app/var/mail
-  # Phase 5 GENES (backend only). Empty key = feature reports "unavailable".
+  # Phase 5 GENES (backend only). A provider with an empty key is skipped; with no key at
+  # all the feature reports "unavailable".
   GEMINI_API_KEY: ${GEMINI_API_KEY:-}
   GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+  GROQ_API_KEY: ${GROQ_API_KEY:-}
+  GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
+  UNIVOX_GENES_PROVIDER_ORDER: ${UNIVOX_GENES_PROVIDER_ORDER:-gemini,groq}
 
 services:
   db:

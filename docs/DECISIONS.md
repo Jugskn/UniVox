@@ -822,3 +822,32 @@ D-026, D-029 and D-030 are kept in their *History* lines.
   are unsaved changes.
 - **Not changed:** backend, API, data, eligibility, results rules, GENES configuration, visual identity.
 - **Verification limits:** Chromium emulation only; no physical iOS or Android device.
+
+## D-057 GENES dual provider with automatic failover - Implemented (2026-12-05, post-evaluation refinement; not deployed)
+- **Cause:** production Gemini answers HTTP 400 `FAILED_PRECONDITION: User location is not supported for the API use`.
+  Gemini is kept; GroqCloud's free plan is added as an independent alternative. No hosting change, VPN or proxy,
+  no billing, no new dependency. Supersedes the single-provider parts of D-040 and D-054.
+- **Groq:** `openai/gpt-oss-20b`, OpenAI-compatible chat completions, strict JSON-schema output, `reasoning_effort=low`.
+  The output ceiling follows the question count (1800 + 220 per question, at most 6000) because of the
+  8,000 tokens-per-minute limit observed on the owner's account.
+- **Order:** `UNIVOX_GENES_PROVIDER_ORDER`, default `gemini,groq`; production `groq,gemini`. A provider without a key
+  is skipped.
+- **Failover:** on location, configuration, authentication, permission, model, quota or size rejections, outages,
+  network faults, timeouts and unusable output. Never for invalid input, authorization, application limits or a
+  safety refusal. At most providers + 1 HTTP calls per generation within 60 s; a provider with another waiting gets at
+  most 35 s. Only the last usable provider is retried, once, on 5xx or network faults. No completed request is replayed.
+- **Refusals:** strict output leaves no free-text refusal, so the shared schema has a `declined` flag; it, Groq
+  `content_filter`/`refusal`, and Gemini safety block or finish reasons give 422 `genes_refused`.
+- **Cooldowns, per provider and configuration fingerprint:** configuration, permission or model 5 min (unexplained
+  HTTP 400 1 min); quota: provider delay (Groq 10 s-1 h, default 1 min; Gemini 1 min-1 h, default 5 min); three
+  outage-like faults in a row 1 min. After a cooldown one request probes the provider while others skip it.
+- **Accounting:** D-054 account limits unchanged. One generation counts once: a draft after failover is one success;
+  a generation without a draft counts one failure if any attempt cost a call without output (invalid, timeout, fault,
+  refusal); configuration and quota rejections count for nobody.
+- **Shared instructions (both providers):** now also require answer options in the survey language, state the
+  multiple-choice selection bounds (Groq returned `min_selections: 0`, which validation rejects) and describe
+  `declined`. Validation rules are unchanged.
+- **Privacy:** the UI says descriptions may be processed by Google Gemini or Groq. Audit events record the provider
+  and model that produced a draft.
+- **Evaluation record:** the completed GENES evaluation was run with Gemini under the earlier instructions. It is not
+  restated and says nothing about Groq. Groq verification is separate: `docs/GENES_DUAL_PROVIDER_EVIDENCE.md`.

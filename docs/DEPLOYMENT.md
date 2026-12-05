@@ -139,14 +139,31 @@ twice) and creates a verified administrator directly (D-047). Exact steps and th
 `docs/OWNER_DEPLOYMENT_CHECKLIST.md` section 9a.
 
 ### 4.7 Optional: GENES
-Add `GEMINI_API_KEY` in Render (the key only: no quotes, spaces or placeholder). Free-tier Google may use prompts
-to improve products (D-040) and the UI already warns creators not to enter personal data. No live call is made
-until you authorise it. Keep `GEMINI_MODEL=gemini-3.5-flash-lite` unless `genes_model_unavailable` appears.
+GENES uses Google Gemini and/or GroqCloud with automatic failover (D-057). In Render set (keys only: no quotes,
+spaces or placeholder):
+
+| Variable | Value |
+|---|---|
+| `GROQ_API_KEY` | your Groq key (secret) |
+| `GROQ_MODEL` | `openai/gpt-oss-20b` |
+| `UNIVOX_GENES_PROVIDER_ORDER` | `groq,gemini` |
+| `GEMINI_API_KEY` | your Gemini key (secret), or empty |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` |
+
+Either key may be left empty. Keep both accounts on their free plans. Free-tier Google may use prompts to improve
+products (D-040). Groq states it does not retain inference inputs or outputs by default, but may log them for up to
+30 days for reliability or abuse investigation; Zero Data Retention can be enabled in the Groq console's Data
+Controls. The UI warns creators not to enter personal data. Groq limits apply to the whole organization (observed
+2026-12-05: 1,000 requests per day, 8,000 tokens per minute), so a few simultaneous large drafts can reach them.
 Per-creator limits are in D-054; leave `UNIVOX_THROTTLE_GENES_USER` unset unless you mean to override 40/hour.
 
+**Reading the logs:** `GENES draft generated provider=... failover=yes|no` is a success;
+`GENES failover from=... to=... reason=...` and `GENES cooldown started provider=...` concern one provider;
+`GENES unavailable: no provider can produce a draft` means GENES as a whole failed.
+
 **If GENES answers `genes_unavailable`:** search the Render logs for `GENES configuration invalid` (a setting was
-refused before any call) or `GENES provider returned HTTP` (the line names status, reason and model, plus Google's
-sanitised message for `FAILED_PRECONDITION` and `PERMISSION_DENIED`; it never contains the key or the prompt). `API_KEY_INVALID` or `ACCESS_TOKEN_TYPE_UNSUPPORTED` means the key value is wrong: copy a key
+refused before any call) or `GENES provider returned HTTP` (the line names status, reason, model and provider, plus a
+sanitised message for permission and precondition failures; it never contains a key or the prompt). For Gemini, `API_KEY_INVALID` or `ACCESS_TOKEN_TYPE_UNSUPPORTED` means the key value is wrong: copy a key
 from AI Studio (current "auth key", restricted to the Gemini API) into Render and redeploy or restart the service.
 `FAILED_PRECONDITION` or `PERMISSION_DENIED`: read `message=`. `User location is not supported` means Google
 rejected the server's network location (Render's outbound addresses are shared per region); a billing or project
@@ -332,7 +349,7 @@ Use only **synthetic** membership records and accounts. Tick, date and note each
 - [ ] Unauthorized or wrong-Origin socket refused; reconnect after Render spin-down/restart.
 
 **G. GENES (only with owner authorisation for live calls)**
-- [ ] Generate, regenerate, edit draft, save; error paths (quota, bad key) show friendly messages with a retry countdown (limits: D-054).
+- [ ] Generate, regenerate, edit draft, save; the Render log names the provider that produced it (`provider=groq` expected); error paths show friendly messages with a retry countdown (limits: D-054, D-057).
 
 **H. Operations**
 - [ ] Maintenance workflow green hourly; a scheduled-start survey activates; retention run recorded (admin maintenance view).

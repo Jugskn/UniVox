@@ -121,6 +121,36 @@ describe("Create survey: GENES", () => {
     await openGenes();
     expect(screen.getByText(/may be inaccurate/i)).toBeInTheDocument();
     expect(screen.getByText(/personal or confidential information/i)).toBeInTheDocument();
+    expect(screen.getByText(/processed by Google Gemini or Groq/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing is saved until you choose/)).toBeInTheDocument();
+    // Provider choice and failover are automatic: there is nothing to pick.
+    expect(screen.queryByLabelText(/provider|model/i)).not.toBeInTheDocument();
+  });
+
+  it("shows progress while a draft is being generated", async () => {
+    const { fn } = setup();
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes("/generate/") ? new Promise<Response>(() => undefined) : fn(input, init),
+    );
+    await openGenes();
+    await userEvent.click(screen.getByRole("button", { name: /Generate survey/ }));
+    expect(await screen.findByRole("status")).toHaveTextContent(/GENES is drafting your survey/);
+    expect(screen.getByRole("button", { name: /Generating/ })).toBeDisabled();
+  });
+
+  it("explains a declined description without calling it a setup problem", async () => {
+    setup({
+      "POST /api/v1/creator/surveys/generate/": apiError(422, "genes_refused", "GENES declined."),
+    });
+    await openGenes();
+    await userEvent.click(screen.getByRole("button", { name: /Generate survey/ }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("GENES declined this request");
+    expect(alert).not.toHaveTextContent(/administrator needs to fix/);
+    expect(screen.getByLabelText(/What is the survey about/)).toHaveValue(
+      "Satisfaction with library study spaces",
+    );
+    expect(screen.getByRole("button", { name: "Create the survey manually" })).toBeInTheDocument();
   });
 
   it("previews without saving, then creates a new draft with every question on acceptance", async () => {

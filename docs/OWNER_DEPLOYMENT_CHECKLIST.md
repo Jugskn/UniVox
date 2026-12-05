@@ -42,7 +42,7 @@ Run it **once per secret** (all different): `DJANGO_SECRET_KEY`, `UNIVOX_OTP_HAS
 | `UNIVOX_MAINTENANCE_TOKEN` | section 2 (same as GitHub `MAINTENANCE_TOKEN`) |
 | `MAILJET_API_KEY`, `MAILJET_SECRET_KEY`, `DEFAULT_FROM_EMAIL` | section 6 |
 | `UNIVOX_INSTITUTIONAL_EMAIL_DOMAIN` | `cmu.edu.ph` |
-| `GEMINI_API_KEY` | leave empty (GENES then reports unavailable; enabling is a separate owner decision) |
+| `GEMINI_API_KEY`, `GROQ_API_KEY` | optional (D-057); with both empty GENES reports unavailable. Order and models: `docs/DEPLOYMENT.md` 4.7 |
 Preset by the blueprint: `DJANGO_SETTINGS_MODULE`, `REDIS_URL` (from the Key Value), `UNIVOX_NUM_PROXIES=1`, `DJANGO_DB_CONN_MAX_AGE=0`, cover backend, `EMAIL_BACKEND`.
 3. Copy the **Deploy Hook** URL (Settings > Deploy Hook). It is a secret. Do not click Manual Deploy yet if Pages is not ready.
 4. Expect after the first deploy: log shows migrations "OK" then Daphne listening; `https://<service>.onrender.com/api/v1/health/live` returns `{"status":"ok","release":"<sha>"}`. Limits: 750 h/month, sleeps after 15 min idle (about 1 min cold start), no SMTP ports, no shell, Key Value 25 MB without persistence.
