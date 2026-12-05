@@ -14,7 +14,7 @@ export function AuthLayout({
   children: ReactNode;
 }) {
   return (
-    <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-8 sm:px-6 lg:min-h-[calc(100dvh-8rem)] lg:grid-cols-2 lg:py-12">
+    <div className="mx-auto grid max-w-6xl items-center gap-10 px-3 py-4 sm:px-6 sm:py-8 lg:min-h-[calc(100dvh-8rem)] lg:grid-cols-2 lg:py-12">
       <section className="hidden lg:block" aria-label="About UniVox">
         <Logo size="xl" />
         <p className="mt-4 font-display text-2xl text-white/95 italic">Your Campus. Your Voice.</p>
@@ -42,14 +42,14 @@ export function AuthLayout({
         </ul>
       </section>
       <section
-        className="glass-strong mx-auto w-full max-w-md rounded-3xl p-6 sm:p-8"
+        className="glass-strong mx-auto w-full max-w-md rounded-2xl p-4 sm:rounded-3xl sm:p-8"
         aria-labelledby="auth-title"
       >
         <h1 id="auth-title" className="font-display text-2xl font-semibold">
           {title}
         </h1>
         {subtitle && <p className="mt-1 text-sm text-white/75">{subtitle}</p>}
-        <div className="mt-6">{children}</div>
+        <div className="mt-4 sm:mt-6">{children}</div>
       </section>
     </div>
   );

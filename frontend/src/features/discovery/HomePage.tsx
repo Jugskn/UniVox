@@ -44,11 +44,11 @@ export function HomePage() {
   const firstName = (me?.display_name || "").split(/\s+/)[0];
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col px-4 pt-6 pb-10 sm:px-6 sm:pt-10">
-      <div className="mb-6 text-center sm:mb-8">
+    <div className="mx-auto flex max-w-6xl flex-col px-4 2xl:max-w-7xl pt-4 pb-5 sm:px-6 sm:pt-8 sm:pb-10">
+      <div className="mb-2 text-center sm:mb-7">
         {me ? (
           <>
-            <div className="flex items-center justify-center gap-[0.3em] font-display text-2xl font-semibold sm:text-3xl">
+            <div className="flex items-center justify-center gap-[0.3em] font-display text-xl font-semibold sm:text-3xl">
               <h1>Hi{firstName ? `, ${firstName}` : ""}!</h1>
               <WavingHand />
             </div>
@@ -56,7 +56,7 @@ export function HomePage() {
           </>
         ) : (
           <>
-            <h1 className="font-display text-2xl font-semibold sm:text-3xl">
+            <h1 className="font-display text-xl font-semibold sm:text-3xl">
               <span className="sr-only">UniVox — </span>Your Campus. Your Voice.
             </h1>
             <p className="mt-1 text-sm text-white/75">

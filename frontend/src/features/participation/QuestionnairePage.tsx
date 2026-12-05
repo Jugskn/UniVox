@@ -196,14 +196,14 @@ export function QuestionnairePage({ mode }: { mode: "answer" | "revise" }) {
   }
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-6 sm:py-10">
+    <div className="mx-auto max-w-2xl px-3 py-3 sm:px-4 sm:py-10">
       <Link
         to={`/surveys/${id}`}
         className="inline-flex min-h-10 items-center gap-1.5 text-sm wrap-anywhere text-white/75 hover:text-white"
       >
-        <ArrowLeft aria-hidden className="size-4 shrink-0" /> {s.title}
+        <ArrowLeft aria-hidden className="size-4 shrink-0" /> <span className="line-clamp-2">{s.title}</span>
       </Link>
-      <div className="mt-4">
+      <div className="mt-1 sm:mt-4">
         <div className="flex items-center justify-between text-xs text-white/70">
           <span>{mode === "revise" ? "Revising your response" : "Answering"}</span>
           <span>
@@ -222,7 +222,7 @@ export function QuestionnairePage({ mode }: { mode: "answer" | "revise" }) {
         </div>
       </div>
 
-      <div className="glass-strong mt-6 rounded-3xl p-5 sm:p-8">
+      <div className="glass-strong mt-3 rounded-2xl p-4 wrap-anywhere sm:mt-6 sm:rounded-3xl sm:p-8">
         {refusal ? (
           <div className="space-y-4">
             <Alert dark tone="warning" title="Your answers were not saved" live>
@@ -294,7 +294,7 @@ export function QuestionnairePage({ mode }: { mode: "answer" | "revise" }) {
         )}
 
         {!refusal && (
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 sm:mt-8">
             <Button
               variant="glass"
               onClick={() => setStep((n) => Math.max(0, n - 1))}

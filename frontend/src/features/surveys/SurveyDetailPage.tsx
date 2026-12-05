@@ -88,7 +88,7 @@ export function SurveyDetailPage() {
   const open = s.status === "ACTIVE" && s.accepting_responses;
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+    <div className="mx-auto max-w-6xl px-3 py-2 sm:px-6 sm:py-8">
       <Link
         to="/"
         className="inline-flex min-h-10 items-center gap-1.5 text-sm text-white/75 hover:text-white"
@@ -115,18 +115,18 @@ export function SurveyDetailPage() {
         </Alert>
       )}
 
-      <div className="mt-4 grid gap-6 lg:grid-cols-[1fr_20rem]">
+      <div className="mt-1 grid grid-cols-1 gap-3 sm:mt-4 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
         <article className="glass-strong overflow-hidden rounded-3xl" aria-labelledby="survey-title">
-          <SurveyCover seed={s.id} cover={s.cover} className="h-48 sm:h-64">
-            <div className="absolute top-4 left-4">
+          <SurveyCover seed={s.id} cover={s.cover} className="h-32 sm:h-56 lg:h-64">
+            <div className="absolute top-3 left-3 sm:top-4 sm:left-4">
               <GlassStatusPill status={s.status} />
             </div>
           </SurveyCover>
-          <div className="space-y-5 p-5 sm:p-7">
+          <div className="space-y-3 p-4 sm:space-y-5 sm:p-7">
             <div>
               <h1
                 id="survey-title"
-                className="font-display text-2xl leading-snug font-semibold wrap-anywhere sm:text-3xl"
+                className="font-display text-xl leading-snug font-semibold wrap-anywhere sm:text-3xl"
               >
                 {s.title}
               </h1>
@@ -136,14 +136,20 @@ export function SurveyDetailPage() {
               </p>
             </div>
             {s.description && (
-              <p className="leading-relaxed whitespace-pre-line text-white/90">{s.description}</p>
+              <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-line text-white/90 sm:text-base">
+                {s.description}
+              </p>
             )}
             <Facts s={s} />
           </div>
         </article>
 
-        <aside className="space-y-4" aria-label="Your participation">
-          <div className="glass rounded-3xl p-5" data-testid="participation-panel" data-state={view.kind}>
+        <aside className="space-y-3 sm:space-y-4" aria-label="Your participation">
+          <div
+            className="glass rounded-2xl p-4 sm:rounded-3xl sm:p-5"
+            data-testid="participation-panel"
+            data-state={view.kind}
+          >
             <h2 className="font-display text-lg font-semibold">{view.title}</h2>
             <p className="mt-1 text-sm text-white/80">{view.detail}</p>
             {view.kind === "ineligible" && view.reasons.length > 0 && (
@@ -195,7 +201,7 @@ export function SurveyDetailPage() {
               </p>
             )}
           </div>
-          <div className="glass rounded-3xl p-5 text-sm text-white/80">
+          <div className="glass rounded-2xl p-4 text-sm text-white/80 sm:rounded-3xl sm:p-5">
             <p className="flex items-center gap-2 font-semibold text-white">
               <ShieldCheck aria-hidden className="size-4 text-leaf-400" /> Privacy
             </p>
@@ -209,7 +215,7 @@ export function SurveyDetailPage() {
       </div>
 
       {s.status !== "SCHEDULED" && (
-        <div className="mt-8">
+        <div className="mt-5 sm:mt-8">
           <ResultsBody
             state={results}
             tone="dark"
@@ -242,10 +248,10 @@ export function SurveyDetailPage() {
 }
 
 function Facts({ s }: { s: PublicSurveyDetail }) {
-  const row = "flex items-start gap-3";
+  const row = "flex min-w-0 items-start gap-2 wrap-break-word sm:gap-3";
   const icon = "mt-0.5 size-4 shrink-0 text-leaf-400";
   return (
-    <dl className="grid gap-4 rounded-2xl bg-forest-950/40 p-4 text-sm sm:grid-cols-2">
+    <dl className="grid grid-cols-1 gap-3 rounded-2xl bg-forest-950/40 p-3 text-[0.8125rem] min-[22.5rem]:grid-cols-2 sm:gap-4 sm:p-4 sm:text-sm">
       <div className={row}>
         <CalendarDays aria-hidden className={icon} />
         <div>
@@ -262,7 +268,7 @@ function Facts({ s }: { s: PublicSurveyDetail }) {
           <dd>{s.eligibility.label}</dd>
         </div>
       </div>
-      <div className={row}>
+      <div className={`${row} min-[22.5rem]:col-span-2 sm:col-span-1`}>
         <Eye aria-hidden className={icon} />
         <div>
           <dt className="text-white/60">Results</dt>
@@ -296,7 +302,7 @@ function Facts({ s }: { s: PublicSurveyDetail }) {
           <dd>{LANGUAGE_LABEL[s.language] ?? s.language}</dd>
         </div>
       </div>
-      <div className={row}>
+      <div className={`${row} min-[22.5rem]:col-span-2 sm:col-span-1`}>
         <Globe2 aria-hidden className={icon} />
         <div>
           <dt className="text-white/60">Method</dt>

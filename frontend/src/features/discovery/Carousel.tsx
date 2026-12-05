@@ -410,26 +410,42 @@ export function Carousel<T>({
     </button>
   );
 
+  // Phones keep every dot on one line: the strip scrolls so the current one stays in view.
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = strip.current;
+    const dot = el?.querySelector<HTMLElement>("[aria-current='true']");
+    if (mobile && el && dot) el.scrollLeft = dot.offsetLeft - (el.clientWidth - dot.offsetWidth) / 2;
+  }, [index, mobile, count]);
+
   const dots = count > 1 && (
-    <div className="flex min-w-0 flex-wrap justify-center gap-1" aria-label="Choose a survey">
-      {items.map((item, i) => (
-        <button
-          key={getKey(item)}
-          type="button"
-          onClick={() => go(i)}
-          aria-label={`Go to survey ${i + 1}: ${getTitle(item)}`}
-          aria-current={i === index ? "true" : undefined}
-          className="group flex size-6 items-center justify-center rounded-full"
-        >
-          <span
-            aria-hidden
-            className={cn(
-              "block size-2.5 rounded-full transition-[transform,background-color] duration-300 ease-out",
-              i === index ? "scale-100 bg-leaf-400" : "scale-80 bg-white/45 group-hover:bg-white/80",
-            )}
-          />
-        </button>
-      ))}
+    <div
+      ref={strip}
+      className="scrollbar-none relative min-w-0 overflow-x-auto py-1 max-md:mask-x-from-[calc(100%-1.25rem)]"
+    >
+      <div
+        className={cn("flex justify-center gap-1", mobile ? "mx-auto w-max px-5" : "flex-wrap px-1")}
+        aria-label="Choose a survey"
+      >
+        {items.map((item, i) => (
+          <button
+            key={getKey(item)}
+            type="button"
+            onClick={() => go(i)}
+            aria-label={`Go to survey ${i + 1}: ${getTitle(item)}`}
+            aria-current={i === index ? "true" : undefined}
+            className="group flex size-6 shrink-0 items-center justify-center rounded-full"
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "block size-2.5 rounded-full transition-[transform,background-color] duration-300 ease-out",
+                i === index ? "scale-100 bg-leaf-400" : "scale-80 bg-white/45 group-hover:bg-white/80",
+              )}
+            />
+          </button>
+        ))}
+      </div>
     </div>
   );
 
@@ -456,7 +472,7 @@ export function Carousel<T>({
             data-testid="swipe-track"
             {...gestures}
             onClick={onTrackClick}
-            className="relative -mx-4 grid touch-pan-y touch-pinch-zoom grid-cols-1 overflow-clip py-2 sm:-mx-6"
+            className="relative -mx-4 grid touch-pan-y touch-pinch-zoom grid-cols-1 overflow-clip py-1.5 sm:-mx-6"
           >
             {items.map((item, i) => (
               <div
@@ -476,12 +492,17 @@ export function Carousel<T>({
           </div>
           {count > 1 && (
             <>
-              <div className="mt-4 flex items-center justify-between gap-2">
+              <div className="mt-1.5 flex items-center justify-between gap-2">
                 {arrowButton(-1)}
                 {dots}
                 {arrowButton(1)}
               </div>
-              <p className="mt-2 text-center text-xs text-white/70">Swipe left or right to explore surveys</p>
+              <p className="mt-1 text-center text-xs text-white/70">
+                <span aria-hidden>
+                  {index + 1} of {count} ·{" "}
+                </span>
+                <span>Swipe left or right to explore surveys</span>
+              </p>
             </>
           )}
         </>
@@ -508,7 +529,7 @@ export function Carousel<T>({
                 role="group"
                 aria-roledescription="slide"
                 aria-label={`Survey ${index + 1} of ${count}`}
-                className="w-full max-w-[25rem] min-w-0"
+                className="w-full max-w-[32rem] min-w-0 lg:max-w-[25rem] 2xl:max-w-[30rem]"
               >
                 {renderActive(current)}
               </div>
