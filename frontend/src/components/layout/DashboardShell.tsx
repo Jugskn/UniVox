@@ -118,7 +118,7 @@ export function DashboardShell({ nav, title }: { nav: NavItem[]; title: string }
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col" inert={open}>
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-mist-200 bg-forest-900 px-4 text-white lg:bg-white lg:text-ink-900 sm:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-mist-200 bg-forest-900 px-3 text-white sm:h-16 sm:px-6 lg:bg-white lg:text-ink-900">
           <div className="flex items-center gap-2">
             <button
               ref={opener}
@@ -140,8 +140,14 @@ export function DashboardShell({ nav, title }: { nav: NavItem[]; title: string }
             <UserMenu tone="light" />
           </div>
         </header>
-        <main id="main" tabIndex={-1} className="flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8">
-          <Outlet />
+        <main
+          id="main"
+          tabIndex={-1}
+          className="flex-1 px-3 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] outline-none sm:px-6 sm:py-6 lg:px-8"
+        >
+          <div className="mx-auto max-w-[96rem]">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>
@@ -160,7 +166,7 @@ export function PageHeader({
   aside?: ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+    <div className="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-3 sm:mb-5">
       <div className="min-w-0">
         <h1 className="font-display text-xl font-semibold wrap-anywhere text-ink-900 sm:text-2xl">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-ink-500">{subtitle}</p>}
@@ -191,10 +197,10 @@ export function MetricCard({
     blue: "bg-sky-50 text-sky-700",
   }[tone];
   return (
-    <div className="panel flex items-center gap-3 p-3 max-[24rem]:flex-col max-[24rem]:items-start sm:gap-4 sm:p-4">
+    <div className="panel flex items-center gap-2.5 p-2.5 sm:gap-4 sm:p-4">
       <span
         className={cn(
-          "flex size-10 shrink-0 items-center justify-center rounded-xl sm:size-11 [&>svg]:size-5.5",
+          "flex size-8 shrink-0 items-center justify-center rounded-lg sm:size-11 sm:rounded-xl [&>svg]:size-4.5 sm:[&>svg]:size-5.5",
           toneClass,
         )}
         aria-hidden
@@ -202,7 +208,7 @@ export function MetricCard({
         {icon}
       </span>
       <div className="min-w-0">
-        <p className="font-display text-2xl leading-tight font-semibold text-ink-900">{value}</p>
+        <p className="font-display text-xl leading-tight font-semibold text-ink-900 sm:text-2xl">{value}</p>
         <p className="text-xs leading-snug text-ink-500">{label}</p>
       </div>
     </div>

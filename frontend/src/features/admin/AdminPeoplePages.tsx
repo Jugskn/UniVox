@@ -356,7 +356,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                 ? `Import complete: ${summary.total_rows} rows processed`
                 : `Preview (nothing saved yet): ${result.total_rows} rows`}
             </p>
-            <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <dl className="grid grid-cols-3 gap-2">
               {[
                 ["New", result.created],
                 [
@@ -368,7 +368,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                 ["Conflicts", result.conflicts],
                 ...(summary ? ([["Updates not applied", summary.skipped_updates]] as const) : []),
               ].map(([label, value]) => (
-                <div key={label} className="rounded-lg border border-mist-200 px-3 py-2">
+                <div key={label} className="rounded-lg border border-mist-200 px-2 py-1.5 sm:px-3 sm:py-2">
                   <dt className="text-xs text-ink-500">{label}</dt>
                   <dd className="text-lg font-semibold">{value}</dd>
                 </div>
@@ -662,7 +662,7 @@ export function MembershipsPage() {
               <th scope="row" className={`${cellClass} font-medium`}>
                 {m.full_name}
               </th>
-              <td className={`${cellClass} text-xs break-all`}>{m.institutional_email}</td>
+              <td className={`${cellClass} text-xs wrap-break-word`}>{m.institutional_email}</td>
               <td className={cellClass}>{m.member_type.toLowerCase()}</td>
               <td className={cellClass}>{String(m.college)}</td>
               <td className={cellClass}>{m.year_level ?? "—"}</td>
@@ -767,7 +767,7 @@ export function CollegesPage() {
         subtitle="Reference list used by membership records and survey eligibility."
       />
       <form
-        className="panel mb-4 flex flex-wrap items-end gap-3 p-4"
+        className="panel mb-4 grid grid-cols-[6.5rem_minmax(0,1fr)] items-end gap-3 p-3 *:last:col-span-2 sm:flex sm:flex-wrap sm:p-4"
         onSubmit={(e) => {
           e.preventDefault();
           create.mutate();
@@ -782,11 +782,11 @@ export function CollegesPage() {
               maxLength={20}
               aria-describedby={describedBy}
               invalid={invalid}
-              className="w-32"
+              className="sm:w-32"
             />
           )}
         </Field>
-        <Field label="Name" error={fe.name} className="min-w-60 flex-1">
+        <Field label="Name" error={fe.name} className="min-w-0 sm:min-w-60 sm:flex-1">
           {({ id, describedBy, invalid }) => (
             <Input
               id={id}

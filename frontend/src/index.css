@@ -155,9 +155,27 @@ html:has(dialog[open]) {
   overflow: hidden;
 }
 
-/* Admin tables below md stack each row; every value keeps its column name (--c2 … --c8,
-   set by the Table component). */
-@media (max-width: 767px) {
+/* Admin tables stack each row while their own box is narrow (a container query, so the dashboard
+   sidebar is taken into account); every value keeps its column name (--c2 … --c8,
+   set by the Table component). The first cell heads the row; short values share lines. */
+@container (36rem <= width < 56rem) {
+  .stack-table tbody tr > :nth-child(n + 2) {
+    flex-basis: calc(25% - 0.75rem) !important;
+  }
+}
+
+@container (width < 56rem) {
+  .stack-table tbody tr > :first-child {
+    flex-basis: 100%;
+  }
+  /* Two aligned columns; a value too long for half a line takes the whole line. */
+  .stack-table tbody tr > :not(:first-child) {
+    flex: 1 1 calc(50% - 0.5rem);
+    max-width: 100%;
+  }
+  .stack-table tbody tr > :empty {
+    display: none;
+  }
   .stack-table tbody tr > :nth-child(2)::before {
     content: var(--c2, "");
   }

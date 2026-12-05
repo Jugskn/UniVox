@@ -39,10 +39,10 @@ function effective(s: CreatorSurvey): SurveyStatus {
 export function SurveyTable({ surveys, empty }: { surveys: CreatorSurvey[]; empty: React.ReactNode }) {
   if (!surveys.length) return <>{empty}</>;
   return (
-    <div className="panel overflow-hidden">
+    <div className="panel @container overflow-hidden">
       <table className="w-full text-left text-sm">
         <caption className="sr-only">Surveys</caption>
-        <thead className="hidden bg-mist-50 text-xs text-ink-500 md:table-header-group">
+        <thead className="hidden bg-mist-50 text-xs text-ink-500 @3xl:table-header-group">
           <tr>
             <th scope="col" className="px-4 py-3 font-medium">
               Survey title
@@ -65,8 +65,14 @@ export function SurveyTable({ surveys, empty }: { surveys: CreatorSurvey[]; empt
           {surveys.map((s) => {
             const status = effective(s);
             return (
-              <tr key={s.id} className="flex flex-col gap-2 px-4 py-3 md:table-row md:p-0">
-                <th scope="row" className="font-medium md:px-4 md:py-3">
+              <tr
+                key={s.id}
+                className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2.5 @3xl:table-row @3xl:p-0"
+              >
+                <th
+                  scope="row"
+                  className="basis-full leading-snug font-medium wrap-anywhere @3xl:px-4 @3xl:py-3"
+                >
                   <Link
                     to={`/creator/surveys/${s.id}`}
                     className="text-ink-900 hover:text-leaf-700 hover:underline"
@@ -75,18 +81,18 @@ export function SurveyTable({ surveys, empty }: { surveys: CreatorSurvey[]; empt
                   </Link>
                   <p className="text-xs font-normal text-ink-500">{s.organization_detail.name}</p>
                 </th>
-                <td className="md:px-4 md:py-3">
+                <td className="@3xl:px-4 @3xl:py-3">
                   <TimingBadge timing={s.results_timing ?? ""} />
                 </td>
-                <td className="text-xs text-ink-500 md:px-4 md:py-3">
+                <td className="min-w-0 flex-1 text-xs text-ink-500 @max-3xl:order-2 @max-3xl:basis-36 @3xl:px-4 @3xl:py-3">
                   {s.starts_at ? formatDate(s.starts_at) : "Opens on publish"} –{" "}
                   {s.ends_at ? formatDate(s.ends_at) : "no end"}
                 </td>
-                <td className="md:px-4 md:py-3">
+                <td className="@3xl:px-4 @3xl:py-3">
                   <StatusBadge status={status} />
                 </td>
-                <td className="md:px-4 md:py-3">
-                  <div className="flex gap-1 md:justify-end">
+                <td className="ml-auto @max-3xl:order-3 @3xl:px-4 @3xl:py-3">
+                  <div className="flex gap-1 @3xl:justify-end">
                     <Link
                       to={`/creator/surveys/${s.id}`}
                       className="inline-flex min-h-9 items-center gap-1 rounded-full px-3 text-xs font-medium text-ink-700 hover:bg-mist-100"
@@ -147,13 +153,13 @@ export function CreatorDashboardPage() {
           )
         }
       />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
         <MetricCard icon={<Radio />} value={n(0)} label="Active surveys" tone="green" />
         <MetricCard icon={<CalendarClock />} value={n(1)} label="Scheduled" tone="blue" />
         <MetricCard icon={<PencilLine />} value={n(2)} label="Drafts" tone="amber" />
         <MetricCard icon={<CheckCircle2 />} value={n(3)} label="Closed" tone="violet" />
       </div>
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 sm:mt-8">
         <h2 className="font-display text-lg font-semibold">Recent surveys</h2>
         <ButtonLink to="/creator/surveys/new" size="sm" icon={<FilePlus2 aria-hidden className="size-4" />}>
           Create Survey
@@ -217,7 +223,7 @@ export function CreatorSurveyListPage() {
         <div
           role="tablist"
           aria-label="Survey groups"
-          className="flex max-w-full gap-1 overflow-x-auto border-b border-mist-200"
+          className="flex max-w-full flex-wrap gap-x-1 border-b border-mist-200"
         >
           {TABS.map((t) => (
             <button
@@ -311,15 +317,15 @@ export function CreatorResultsIndexPage() {
         <EmptyState title="No results yet">Results appear once a survey opens.</EmptyState>
       )}
       {query.data && query.data.results.length > 0 && (
-        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-2 sm:gap-3 md:grid-cols-2 2xl:grid-cols-3">
           {query.data.results.map((s) => (
             <li key={s.id}>
               <Link
                 to={`/creator/surveys/${s.id}/results`}
-                className="panel flex items-center justify-between gap-3 p-4 hover:border-leaf-500"
+                className="panel flex h-full items-center justify-between gap-3 p-3 hover:border-leaf-500 sm:p-4"
               >
                 <div className="min-w-0">
-                  <p className="font-medium wrap-anywhere">{s.title}</p>
+                  <p className="text-sm leading-snug font-medium wrap-anywhere sm:text-base">{s.title}</p>
                   <div className="mt-1 flex flex-wrap gap-2">
                     <StatusBadge status={effective(s)} />
                     <TimingBadge timing={s.results_timing ?? ""} />

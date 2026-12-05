@@ -69,7 +69,7 @@ export function AdminDashboardPage() {
   return (
     <>
       <PageHeader title="Admin Dashboard" subtitle="Oversee surveys, users, and platform activity." />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
         <MetricCard icon={<BarChart3 />} value={v(0)} label="Total surveys" tone="green" />
         <MetricCard icon={<Radio />} value={v(1)} label="Active" tone="blue" />
         <MetricCard icon={<ShieldCheck />} value={v(2)} label="Pending accreditations" tone="amber" />
