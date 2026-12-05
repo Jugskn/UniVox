@@ -11,7 +11,6 @@ import { useState } from "react";
 import { creatorApi } from "@/api/endpoints";
 import { ApiError, errorMessage } from "@/api/errors";
 import type { CreatorQuestion, QuestionType } from "@/api/types";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Alert } from "@/components/ui/Feedback";
@@ -112,7 +111,7 @@ function QuestionForm({
 
   return (
     <form
-      className="space-y-4 rounded-2xl border border-leaf-600/40 bg-emerald-50/30 p-4"
+      className="space-y-4 rounded-xl border border-leaf-600/40 bg-emerald-50/30 p-3 sm:p-4"
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
@@ -123,7 +122,7 @@ function QuestionForm({
         {({ id, describedBy, invalid }) => (
           <Textarea
             id={id}
-            rows={2}
+            rows={3}
             maxLength={500}
             value={d.prompt}
             onChange={(e) => set("prompt", e.target.value)}
@@ -181,7 +180,7 @@ function QuestionForm({
             Options <span className="font-normal text-ink-500">(2–20, unique)</span>
           </legend>
           {d.options.map((o, i) => (
-            <div key={o.key} className="flex items-center gap-2">
+            <div key={o.key} className="flex flex-wrap items-center justify-end gap-x-1 sm:gap-x-2">
               <label className="sr-only" htmlFor={`opt-${o.key}`}>
                 Option {i + 1}
               </label>
@@ -190,6 +189,7 @@ function QuestionForm({
                 value={o.label}
                 maxLength={200}
                 placeholder={`Option ${i + 1}`}
+                className="min-w-0 flex-1 basis-56"
                 onChange={(e) =>
                   set(
                     "options",
@@ -197,37 +197,39 @@ function QuestionForm({
                   )
                 }
               />
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => moveOption(i, -1)}
-                disabled={i === 0}
-                aria-label={`Move option ${i + 1} up`}
-              >
-                <ArrowUp aria-hidden className="size-4" />
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => moveOption(i, 1)}
-                disabled={i === d.options.length - 1}
-                aria-label={`Move option ${i + 1} down`}
-              >
-                <ArrowDown aria-hidden className="size-4" />
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() =>
-                  set(
-                    "options",
-                    d.options.filter((x) => x.key !== o.key),
-                  )
-                }
-                aria-label={`Remove option ${i + 1}`}
-              >
-                <X aria-hidden className="size-4" />
-              </Button>
+              <div className="ml-auto flex">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => moveOption(i, -1)}
+                  disabled={i === 0}
+                  aria-label={`Move option ${i + 1} up`}
+                >
+                  <ArrowUp aria-hidden className="size-4" />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => moveOption(i, 1)}
+                  disabled={i === d.options.length - 1}
+                  aria-label={`Move option ${i + 1} down`}
+                >
+                  <ArrowDown aria-hidden className="size-4" />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    set(
+                      "options",
+                      d.options.filter((x) => x.key !== o.key),
+                    )
+                  }
+                  aria-label={`Remove option ${i + 1}`}
+                >
+                  <X aria-hidden className="size-4" />
+                </Button>
+              </div>
             </div>
           ))}
           {fe.options && <p className="text-xs text-red-700">{fe.options.join(" ")}</p>}
@@ -303,7 +305,7 @@ function QuestionForm({
           {Object.keys(fe).length ? "Please fix the highlighted fields." : errorMessage(save.error)}
         </Alert>
       )}
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         <Button variant="ghost" onClick={onCancel} disabled={save.isPending}>
           Cancel
         </Button>
@@ -373,23 +375,28 @@ export function QuestionsEditor({
                 onCancel={() => setEditing(null)}
               />
             ) : (
-              <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-mist-200 bg-white p-4">
-                <div className="min-w-0 flex-1">
+              <div className="flex flex-col gap-2 rounded-xl border border-mist-200 bg-white p-3 sm:flex-row sm:items-start sm:justify-between sm:gap-3 sm:p-4">
+                <div className="min-w-0 flex-1 wrap-anywhere">
                   <p className="text-xs text-ink-500">
                     {i + 1}. {QUESTION_TYPE_LABEL[q.question_type]} ·{" "}
                     {q.is_required ? "Required" : "Optional"}
                   </p>
-                  <p className="mt-1 font-medium break-words">{q.prompt}</p>
+                  <p className="mt-1 font-medium">{q.prompt}</p>
                   {isChoice(q.question_type) && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
+                    <ul aria-label="Options" className="mt-2 flex flex-wrap gap-1.5">
                       {(q.options ?? []).map((o) => (
-                        <Badge key={o.id ?? o.label}>{o.label}</Badge>
+                        <li
+                          key={o.id ?? o.label}
+                          className="max-w-full rounded-lg bg-mist-100 px-2.5 py-0.5 text-xs font-medium text-ink-700"
+                        >
+                          {o.label}
+                        </li>
                       ))}
-                    </div>
+                    </ul>
                   )}
                 </div>
                 {editable && (
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center justify-end gap-1 sm:shrink-0">
                     <Button
                       size="sm"
                       variant="ghost"

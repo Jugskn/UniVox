@@ -21,7 +21,7 @@ from apps.common.permissions import IsAdministrator
 from apps.memberships.eligibility import get_verified_attributes
 from apps.memberships.models import College
 
-from . import covers, genes, services
+from . import covers, genes, genes_limits, services
 from .access import IsActiveCreator, can_view_cover, creator_organization_ids, discoverable_surveys
 from .eligibility import evaluate_participation
 from .models import METHODOLOGY_NOTE, PUBLISHED_STATUSES, Question, Survey, SurveyRemoval
@@ -83,20 +83,21 @@ class GenerateSurveyView(generics.GenericAPIView):
         body = self.get_serializer(data=request.data)
         body.is_valid(raise_exception=True)
         data = body.validated_data
-        draft = genes.generate_survey(
+        draft = genes_limits.guarded_generate(
+            request.user.pk,
             genes.GenerationRequest(
                 prompt=data["prompt"],
                 question_count=data["question_count"],
                 language=data["language"],
                 audience=data["audience"],
-            )
+            ),
         )
         record_event(
             Actions.SURVEY_GENERATED,
             actor=request.user,
             target=data["organization"],
             request=request,
-            payload={"question_count": len(draft["questions"]), "model": genes._cfg()["MODEL"]},
+            payload={"question_count": len(draft["questions"]), "model": genes.model_name()},
         )
         response = Response(GeneratedSurveySerializer(draft).data)
         response["Cache-Control"] = "no-store"
@@ -151,6 +152,13 @@ class SurveyViewSet(viewsets.ReadOnlyModelViewSet):
     search_fields = ["title", "description", "organization__name", "organization__acronym"]
     ordering_fields = ["starts_at", "ends_at", "published_at", "title"]
     ordering = ["starts_at", "id"]
+
+    def filter_queryset(self, queryset):
+        # A final unique key, so equal timestamps (and page boundaries) order the same way
+        # every time, whichever ?ordering= was asked for.
+        queryset = super().filter_queryset(queryset)
+        order = queryset.query.order_by
+        return queryset if "id" in order else queryset.order_by(*order, "id")
 
     def get_queryset(self):
         return _with_relations(discoverable_surveys(self.request.user)).annotate(

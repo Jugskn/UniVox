@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -193,6 +193,49 @@ describe("Create survey: GENES", () => {
       true,
     );
     expect(screen.queryByText("builder page")).not.toBeInTheDocument();
+  });
+
+  it("sends one request for repeated clicks and keeps the brief after a failure", async () => {
+    const { calls } = setup({
+      "POST /api/v1/creator/surveys/generate/": apiError(502, "genes_provider_error", "Having trouble."),
+    });
+    await openGenes();
+    await userEvent.type(screen.getByLabelText(/Target audience/), "Faculty");
+    await userEvent.selectOptions(screen.getByLabelText(/Survey language/), "ceb");
+    const generateButton = screen.getByRole("button", { name: /Generate survey/ });
+    // Two clicks in the same tick, before the first request can settle.
+    fireEvent.click(generateButton);
+    fireEvent.click(generateButton);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Having trouble/);
+    expect(calls.filter((c) => c.path.endsWith("/generate/"))).toHaveLength(1);
+    // No cooldown was announced, so no countdown is invented.
+    expect(screen.queryByText(/try again in/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Generate survey/ })).toBeEnabled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Create the survey manually" }));
+    expect(screen.getByRole("button", { name: "Create draft" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Generate with GENES/ }));
+    expect(screen.getByLabelText(/What is the survey about/)).toHaveValue(
+      "Satisfaction with library study spaces",
+    );
+    expect(screen.getByLabelText(/Target audience/)).toHaveValue("Faculty");
+    expect(screen.getByLabelText(/Survey language/)).toHaveValue("ceb");
+  });
+
+  it("counts a server cooldown down and re-enables generation when it ends", async () => {
+    setup({
+      "POST /api/v1/creator/surveys/generate/": apiError(503, "genes_unavailable", "Not configured.", {
+        retry_after_seconds: 2,
+      }),
+    });
+    await openGenes();
+    const button = screen.getByRole("button", { name: /Generate survey/ });
+    await userEvent.click(button);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/repeated attempts won.t help/);
+    expect(screen.getByText("You can try again in 0:02.")).toBeInTheDocument();
+    expect(button).toBeDisabled();
+    expect(await screen.findByText("You can try again now.", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(button).toBeEnabled();
   });
 
   it("does not call GENES for an empty or too-short prompt", async () => {

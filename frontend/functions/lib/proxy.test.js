@@ -111,9 +111,13 @@ describe("Pages proxy responses (D-053)", () => {
   it("passes Django's structured 5xx (e.g. GENES) through, uncacheable", async () => {
     const body = { error: { code: "genes_quota_exhausted", message: "GENES is busy." } };
     const r = finalizeResponse(
-      new Response(JSON.stringify(body), { status: 503, headers: { "content-type": "application/json" } }),
+      new Response(JSON.stringify(body), {
+        status: 503,
+        headers: { "content-type": "application/json", "retry-after": "300" },
+      }),
     );
     expect(r.status).toBe(503);
+    expect(r.headers.get("retry-after")).toBe("300");
     expect(r.headers.get("cache-control")).toBe("no-store");
     expect(await r.json()).toEqual(body);
   });

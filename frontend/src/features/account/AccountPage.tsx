@@ -40,14 +40,14 @@ export function AccountPage() {
   const m = me.membership;
 
   return (
-    <div className="surface-light mx-auto max-w-4xl px-4 py-8 sm:px-6">
-      <div className="space-y-6 rounded-3xl bg-mist-50 p-5 text-ink-900 sm:p-8">
-        <header>
-          <h1 className="font-display text-2xl font-semibold">Profile and membership</h1>
-          <p className="text-sm text-ink-500">{me.email}</p>
+    <div className="surface-light mx-auto max-w-6xl px-2 py-3 sm:px-6 sm:py-8">
+      <div className="grid grid-cols-1 gap-3 rounded-2xl bg-mist-50 p-2.5 text-ink-900 sm:gap-4 sm:rounded-3xl sm:p-6 lg:grid-cols-2 lg:items-start">
+        <header className="px-1 pt-1 lg:col-span-2">
+          <h1 className="font-display text-xl font-semibold sm:text-2xl">Profile and membership</h1>
+          <p className="text-sm wrap-anywhere text-ink-500">{me.email}</p>
         </header>
 
-        <section className="panel space-y-4 p-5" aria-labelledby="profile-h">
+        <section className="panel space-y-3 p-3.5 sm:p-5" aria-labelledby="profile-h">
           <h2 id="profile-h" className="flex items-center gap-2 font-semibold">
             <UserRound aria-hidden className="size-5 text-leaf-700" /> Profile
           </h2>
@@ -62,7 +62,7 @@ export function AccountPage() {
             <Field
               label="Display name"
               hint="Shown on your profile only; never attached to your answers."
-              className="min-w-60 flex-1"
+              className="min-w-0 flex-1 basis-60"
               error={save.error instanceof ApiError ? save.error.fieldErrors.display_name : undefined}
             >
               {({ id, describedBy, invalid }) => (
@@ -112,12 +112,12 @@ export function AccountPage() {
           </dl>
         </section>
 
-        <section className="panel space-y-3 p-5" aria-labelledby="membership-h">
+        <section className="panel space-y-3 p-3.5 sm:p-5" aria-labelledby="membership-h">
           <h2 id="membership-h" className="flex items-center gap-2 font-semibold">
             <GraduationCap aria-hidden className="size-5 text-leaf-700" /> University membership
           </h2>
           {m ? (
-            <dl className="grid gap-3 text-sm sm:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-3 text-sm wrap-break-word">
               <div>
                 <dt className="text-ink-500">Type</dt>
                 <dd>
@@ -155,7 +155,7 @@ export function AccountPage() {
         </section>
 
         {me.creator_organizations.length > 0 && (
-          <section className="panel space-y-3 p-5" aria-labelledby="orgs-h">
+          <section className="panel space-y-3 p-3.5 sm:p-5" aria-labelledby="orgs-h">
             <h2 id="orgs-h" className="flex items-center gap-2 font-semibold">
               <Building2 aria-hidden className="size-5 text-leaf-700" /> Organizations you represent
             </h2>
@@ -208,7 +208,7 @@ export function AccreditationRequests() {
   const history = requests.filter((r) => r !== blocking);
 
   return (
-    <section className="panel space-y-3 p-5" aria-labelledby="accr-h">
+    <section className="panel space-y-3 p-3.5 sm:p-5" aria-labelledby="accr-h">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="accr-h" className="flex items-center gap-2 font-semibold">
           <ShieldCheck aria-hidden className="size-5 text-leaf-700" /> Organization accreditation requests
@@ -493,7 +493,7 @@ function WithdrawAccount() {
   }
 
   return (
-    <section className="panel space-y-3 border-red-200 p-5" aria-labelledby="withdraw-h">
+    <section className="panel space-y-3 border-red-200 p-3.5 sm:p-5" aria-labelledby="withdraw-h">
       <h2 id="withdraw-h" className="flex items-center gap-2 font-semibold text-red-800">
         <Trash2 aria-hidden className="size-5" /> Withdraw account
       </h2>

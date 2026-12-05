@@ -28,6 +28,9 @@ GENES = {
     "TIMEOUT_SECONDS": 60,
     "THINKING_LEVEL": "",
     "MAX_RETRIES": 1,
+    "SUCCESS_PER_HOUR": 10,
+    "FAILURES_PER_WINDOW": 5,
+    "FAILURE_WINDOW_SECONDS": 600,
 }
 
 
@@ -535,3 +538,225 @@ def test_retry_is_skipped_when_the_time_budget_is_spent(survey_env, provider, mo
     response = survey_env.client("creator").post(URL, body(survey_env), format="json")
     assert response.status_code == 502
     assert len(provider.requests) == 1
+
+
+# --- Configuration hygiene, classification, allowances and cooldowns (D-054) -----------------
+
+
+def google_error(code, status_name, reason="", retry="", message="zebra detail"):
+    details = []
+    if reason:
+        details.append({"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": reason})
+    if retry:
+        details.append({"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": retry})
+    payload = {"error": {"status": status_name, "message": message, "details": details}}
+    return urllib.error.HTTPError(
+        genes.API_ROOT, code, "x", {}, io.BytesIO(json.dumps(payload).encode())
+    )
+
+
+def post(env, **over):
+    return env.client("creator").post(URL, body(env, **over), format="json")
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    now = [1_000_000.0]
+    monkeypatch.setattr("apps.surveys.genes_limits.time.time", lambda: now[0])
+    return now
+
+
+def test_pasted_quotes_spaces_and_model_prefix_are_tolerated(survey_env, provider, settings):
+    settings.UNIVOX_GENES = {
+        **GENES,
+        "API_KEY": f' "{SECRET}" \n',
+        "MODEL": " models/gemini-3.5-flash-lite ",
+    }
+    assert post(survey_env).status_code == 200
+    request = provider.requests[0][0]
+    assert request.get_header("X-goog-api-key") == SECRET
+    assert request.full_url.endswith("/models/gemini-3.5-flash-lite:generateContent")
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"API_KEY": "<optional>"},
+        {"API_KEY": "two words"},
+        {"MODEL": "Gemini Flash Lite"},
+        {"THINKING_LEVEL": "none"},
+    ],
+)
+def test_unusable_configuration_never_reaches_the_provider(
+    survey_env, provider, settings, over, caplog
+):
+    settings.UNIVOX_GENES = {**GENES, **over}
+    response = post(survey_env)
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "genes_unavailable"
+    assert provider.requests == []
+    assert "GENES configuration invalid" in caplog.text
+    assert "two words" not in caplog.text
+
+
+def test_rejected_key_is_diagnosed_and_not_retried_by_later_requests(
+    survey_env, provider, clock, caplog
+):
+    provider.queue = [google_error(400, "INVALID_ARGUMENT", reason="API_KEY_INVALID")]
+    first = post(survey_env)
+    assert first.json()["error"]["code"] == "genes_unavailable"
+    assert first["Retry-After"] == "300"
+    assert first.json()["error"]["details"] == {"retry_after_seconds": 300}
+    assert "HTTP 400 INVALID_ARGUMENT reason=API_KEY_INVALID" in caplog.text
+    assert "zebra" not in caplog.text and "zebra" not in first.content.decode()
+
+    clock[0] += 100
+    second = post(survey_env)
+    assert second.json()["error"]["code"] == "genes_unavailable"
+    assert second["Retry-After"] == "200"
+    assert len(provider.requests) == 1  # the provider was not asked again
+
+
+@pytest.mark.parametrize(
+    ("code", "status_name"), [(400, "FAILED_PRECONDITION"), (403, "PERMISSION_DENIED")]
+)
+def test_precondition_messages_are_logged_but_not_returned(
+    survey_env, provider, caplog, code, status_name
+):
+    sentence = "User location is not supported for the API use."
+    provider.queue = [google_error(code, status_name, message=sentence)]
+    response = post(survey_env)
+    assert response.json()["error"]["code"] == "genes_unavailable"
+    assert f"HTTP {code} {status_name}" in caplog.text
+    assert f"message={sentence}" in caplog.text
+    assert "location" not in response.content.decode()
+
+
+def test_logged_provider_message_is_sanitised(survey_env, provider, caplog):
+    hostile = (
+        f"Denied for {SECRET} on projects/123456789012 (owner@example.com)\n"
+        "ERROR forged line, see https://console.example.com/x?key=abc " + "tail " * 100
+    )
+    provider.queue = [google_error(403, "PERMISSION_DENIED", message=hostile)]
+    post(survey_env)
+    [line] = [r.getMessage() for r in caplog.records if "provider returned" in r.getMessage()]
+    for private in (SECRET, "123456789012", "owner@example.com", "https://", "\n"):
+        assert private not in line
+    assert "Denied for [redacted]" in line
+    assert len(line.split("message=")[1]) <= 200
+
+
+def test_corrected_configuration_is_not_held_back(survey_env, provider, settings):
+    provider.queue = [google_error(401, "UNAUTHENTICATED")]
+    assert post(survey_env).status_code == 503
+    settings.UNIVOX_GENES = {**GENES, "API_KEY": SECRET + "-new"}
+    provider.queue = [FakeResponse(provider_body(good_draft()))]
+    assert post(survey_env).status_code == 200
+
+
+def test_unexplained_bad_request_is_held_back_only_briefly(survey_env, provider):
+    provider.queue = [google_error(400, "INVALID_ARGUMENT")]
+    assert post(survey_env)["Retry-After"] == "60"
+
+
+@pytest.mark.parametrize(
+    "retry,expected", [("37s", "60"), ("120.5s", "120"), ("90000s", "3600"), ("", "300")]
+)
+def test_quota_cooldown_follows_the_provider_delay_within_bounds(
+    survey_env, provider, clock, retry, expected
+):
+    provider.queue = [google_error(429, "RESOURCE_EXHAUSTED", retry=retry)]
+    response = post(survey_env)
+    assert response.json()["error"]["code"] == "genes_quota_exhausted"
+    assert response["Retry-After"] == expected
+    post(survey_env)
+    assert len(provider.requests) == 1
+    clock[0] += int(expected) + 1
+    provider.queue = [FakeResponse(provider_body(good_draft()))]
+    assert post(survey_env).status_code == 200
+
+
+def test_rejections_do_not_use_up_any_allowance(survey_env, provider, settings, clock):
+    settings.UNIVOX_GENES = {**GENES, "SUCCESS_PER_HOUR": 1, "FAILURES_PER_WINDOW": 1}
+    for code in (403, 429):
+        provider.queue = [google_error(code, "PERMISSION_DENIED")]
+        post(survey_env)
+        clock[0] += 3601
+    assert post(survey_env, question_count=0).status_code == 400
+    provider.queue = [FakeResponse(provider_body(good_draft()))]
+    assert post(survey_env).status_code == 200
+
+
+def test_success_allowance_is_rolling_and_counts_only_drafts(survey_env, provider, settings, clock):
+    settings.UNIVOX_GENES = {**GENES, "SUCCESS_PER_HOUR": 2}
+    assert post(survey_env).status_code == 200
+    clock[0] += 600
+    assert post(survey_env).status_code == 200
+    blocked = post(survey_env)
+    assert blocked.status_code == 429
+    assert blocked.json()["error"]["code"] == "genes_limit_reached"
+    assert blocked["Retry-After"] == "3000"
+    assert len(provider.requests) == 2
+    clock[0] += 3001
+    assert post(survey_env).status_code == 200
+
+
+def test_failed_calls_pause_briefly_instead_of_for_an_hour(survey_env, provider, settings, clock):
+    settings.UNIVOX_GENES = {**GENES, "FAILURES_PER_WINDOW": 2, "SUCCESS_PER_HOUR": 1}
+    provider.queue = [FakeResponse(provider_body("not json"))]
+    first = post(survey_env)
+    assert first.status_code == 502 and "Retry-After" not in first
+    last = post(survey_env)
+    assert last.json()["error"]["code"] == "genes_invalid_output"
+    assert last["Retry-After"] == "600"  # announced with the failure that filled the window
+    paused = post(survey_env)
+    assert paused.status_code == 429
+    assert paused.json()["error"]["code"] == "genes_cooldown"
+    assert len(provider.requests) == 2
+    clock[0] += 601
+    provider.queue = [FakeResponse(provider_body(good_draft()))]
+    assert post(survey_env).status_code == 200
+
+
+def test_a_second_request_is_refused_while_one_is_running(survey_env, provider, monkeypatch):
+    seen = []
+    real = genes.generate_survey
+
+    def slow(req):
+        if not seen:
+            seen.append(None)
+            seen[0] = post(survey_env)  # arrives while the first call is still in flight
+        return real(req)
+
+    monkeypatch.setattr("apps.surveys.genes_limits.genes.generate_survey", slow)
+    assert post(survey_env).status_code == 200
+    assert seen[0].status_code == 409
+    assert seen[0].json()["error"]["code"] == "genes_in_progress"
+    assert len(provider.requests) == 1
+    assert post(survey_env).status_code == 200  # the lock was released
+
+
+def test_lock_is_released_after_an_unexpected_error(survey_env, provider, monkeypatch):
+    real = genes.generate_survey
+
+    def boom(req):
+        raise RuntimeError("bug")
+
+    monkeypatch.setattr("apps.surveys.genes_limits.genes.generate_survey", boom)
+    assert post(survey_env).status_code == 500
+    monkeypatch.setattr("apps.surveys.genes_limits.genes.generate_survey", real)
+    assert post(survey_env).status_code == 200
+
+
+def test_schema_requires_options_on_every_question():
+    req = genes.GenerationRequest("A survey about the library", 3, "en", "")
+    schema = genes.build_payload(req)["generationConfig"]["responseSchema"]
+    assert "options" in schema["properties"]["questions"]["items"]["required"]
+
+
+def test_validation_failures_log_the_reason_without_content(survey_env, provider, caplog):
+    draft = {"title": "Zebra", "description": "", "questions": [q(question_type="SINGLE_CHOICE")]}
+    provider.queue = [FakeResponse(provider_body(draft))]
+    post(survey_env)
+    assert "failed validation: choice question without options" in caplog.text
+    assert "Zebra" not in caplog.text

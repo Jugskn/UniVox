@@ -37,7 +37,7 @@ export function CreatorResultsPage() {
     <>
       <Link
         to={`/creator/surveys/${s.id}`}
-        className="mb-3 inline-flex items-center gap-1 text-sm text-ink-500 hover:text-ink-900"
+        className="mb-1 inline-flex min-h-10 items-center gap-1 text-sm text-ink-500 hover:text-ink-900"
       >
         <ArrowLeft aria-hidden className="size-4" /> Back to survey
       </Link>

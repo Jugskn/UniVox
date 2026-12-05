@@ -63,16 +63,16 @@ export function Dialog({
         if (e.target === ref.current && !busy) onClose();
       }}
       className={cn(
-        "surface-light m-auto w-[calc(100%-2rem)] rounded-2xl bg-white p-0 text-ink-900 shadow-2xl backdrop:bg-forest-950/70 backdrop:backdrop-blur-sm",
+        "surface-light m-auto max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] rounded-2xl sm:w-[calc(100%-2rem)] bg-white p-0 text-ink-900 shadow-2xl backdrop:bg-forest-950/70 backdrop:backdrop-blur-sm",
         size === "sm" && "max-w-md",
         size === "md" && "max-w-xl",
         size === "lg" && "max-w-3xl",
       )}
     >
       {open && (
-        <div className="flex max-h-[85dvh] flex-col">
-          <div className="flex items-start justify-between gap-4 border-b border-mist-200 px-6 py-4">
-            <div>
+        <div className="flex max-h-[calc(100dvh-1rem)] flex-col wrap-break-word sm:max-h-[85dvh] [@media(max-height:30rem)]:block [@media(max-height:30rem)]:overflow-y-auto">
+          <div className="flex items-start justify-between gap-3 border-b border-mist-200 px-4 py-3 sm:gap-4 sm:px-6 sm:py-4">
+            <div className="min-w-0">
               <h2 id={titleId} className="font-display text-lg font-semibold">
                 {title}
               </h2>
@@ -86,15 +86,17 @@ export function Dialog({
               type="button"
               onClick={onClose}
               disabled={busy}
-              className="rounded-full p-2 text-ink-500 hover:bg-mist-100"
+              className="shrink-0 rounded-full p-2.5 text-ink-500 hover:bg-mist-100"
               aria-label="Close dialog"
             >
               <X aria-hidden className="size-5" />
             </button>
           </div>
-          <div className="overflow-y-auto px-6 py-5">{children}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+            {children}
+          </div>
           {footer && (
-            <div className="flex flex-wrap justify-end gap-3 border-t border-mist-200 px-6 py-4">
+            <div className="flex flex-wrap justify-end gap-2 border-t border-mist-200 px-4 py-3 max-sm:*:grow sm:gap-3 sm:px-6 sm:py-4">
               {footer}
             </div>
           )}

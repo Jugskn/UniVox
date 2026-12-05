@@ -3,7 +3,7 @@
  * top row). Navigation: Home, Browse, About, and My Responses once signed in.
  */
 import { LogIn, Menu, Search, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 
 import { useAuth } from "@/auth/AuthProvider";
@@ -31,6 +31,12 @@ export function PublicShell() {
     setLastPath(location.pathname);
     setMenuOpen(false);
   }
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
 
   const links = [
     { to: "/", label: "Home", end: true },
@@ -50,7 +56,7 @@ export function PublicShell() {
     <div className="campus-backdrop flex min-h-dvh flex-col">
       <SkipLink />
       <header className="sticky top-0 z-40 border-b border-white/10 bg-forest-950/55 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-3 sm:h-16 sm:gap-4 sm:px-6">
           <button
             type="button"
             className="rounded-lg p-2 text-white md:hidden"
@@ -92,13 +98,18 @@ export function PublicShell() {
           </div>
         </div>
         {menuOpen && (
-          <nav id="mobile-nav" aria-label="Main" className="border-t border-white/10 px-4 py-3 md:hidden">
+          <nav
+            id="mobile-nav"
+            aria-label="Main"
+            className="max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-t border-white/10 px-4 py-3 md:hidden"
+          >
             <ul className="space-y-1">
               {links.map((l) => (
                 <li key={l.to}>
                   <NavLink
                     to={l.to}
                     end={l.end}
+                    onClick={() => setMenuOpen(false)}
                     className={({ isActive }) =>
                       cn(
                         "block rounded-xl px-3 py-3 text-base font-medium",
@@ -117,7 +128,7 @@ export function PublicShell() {
       <main id="main" tabIndex={-1} className="flex-1 outline-none">
         <Outlet />
       </main>
-      <footer className="border-t border-white/10 px-4 py-5 text-center text-xs text-white/60">
+      <footer className="border-t border-white/10 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-[0.6875rem] leading-relaxed text-white/60 sm:py-5 sm:text-xs">
         UniVox · Your Campus. Your Voice. · Voluntary surveys and polls; results are not official elections or
         representative samples.
       </footer>

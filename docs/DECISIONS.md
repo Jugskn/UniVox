@@ -766,3 +766,59 @@ D-026, D-029 and D-030 are kept in their *History* lines.
   available after a period of inactivity." Mutations are still never replayed; only a real 401 signs out.
 - **Not done (by instruction):** keep-alive/scheduled traffic, paid tiers, host changes, production env changes.
 
+## D-054 GENES configuration handling, allowances and cooldowns - Implemented (2026-12-04, post-evaluation refinement; production verification pending)
+- **Evidence:** production answered 503 `genes_unavailable` "not configured correctly", which the code at release
+  `1ac515f` produced only when the provider rejected a non-empty key or request with HTTP 400, 401 or 403. The same
+  code, request and model returned HTTP 200 with the development key, so the difference lies in the production
+  environment (key value, `GEMINI_*`/`UNIVOX_GENES_*` overrides or an account precondition). It is **not confirmed**
+  until the Render log line `GENES provider returned HTTP ...` and variable names are checked.
+- **Second defect, reproduced:** the response schema did not require `options`, so a choice question could arrive
+  without choices and fail validation. `options` is now required and the prompt states the rule for each type.
+- **Configuration:** stray spaces/quotes and a `models/` prefix are removed; an empty, placeholder or non-ASCII key,
+  a malformed model name or an unknown thinking level is refused without calling the provider. Logs carry the
+  provider status, error reason and model, never the key, prompt or response text. For `FAILED_PRECONDITION` and
+  `PERMISSION_DENIED` only, a sanitised copy of Google's message is logged (added 2026-12-04 after production
+  logged `FAILED_PRECONDITION` without a reason; location, billing and project causes share that status).
+- **Rate limiting** (replaces the 10/hour of D-040, which also counted rejected and failed requests):
+  request throttle 40/hour per account; 10 successful drafts per hour; 5 provider failures that cost a call
+  (invalid output, timeout, provider fault) per 10 minutes; one generation per account at a time (atomic cache
+  lock). A rejected configuration, unavailable model or exhausted quota counts against nobody and pauses provider
+  calls for everyone for the cooldown (5 min; 1 min for an unexplained HTTP 400; provider retry delay for quota,
+  1-60 min). The pause is keyed to a fingerprint of the configuration, so a corrected setting applies at once.
+  Counters live in the throttle cache (D-022): per process if Redis is unavailable.
+- **Unchanged:** model `gemini-3.5-flash-lite`, free tier, one bounded retry on provider 5xx/network errors (D-040),
+  no model fallback, nothing saved until the creator accepts the draft.
+- **Evaluation record:** the completed GENES evaluation and its recorded results describe the system before this
+  change and are not restated.
+
+## D-055 Newest-first carousel and circular phone carousel - Implemented (2026-12-04, post-evaluation refinement)
+- **Order:** the home carousel asks for `ordering=-published_at` (an existing API option), so the most recently
+  published survey is centred on load; equal timestamps are ordered by id. Statuses (`ACTIVE`, `SCHEDULED`) and
+  discovery, eligibility and removal rules are unchanged: a published scheduled survey is listed, marked as
+  upcoming, as before. A refresh keeps the survey the visitor is looking at.
+- **Phones (supersedes the native scroll-snap track of D-049):** native scrolling cannot wrap without cloned cards
+  and scroll-position jumps. The phone carousel now positions one DOM node per survey with transforms, wrapping in
+  both directions, and shares the desktop's pointer gestures (`touch-action: pan-y pinch-zoom`, so vertical
+  scrolling and zoom stay native). Visible arrows return beside the dots. Neighbours are inert; only the current
+  card requests results or subscribes. With exactly two surveys one side peeks at rest.
+- **Phone layout pass:** fields are 16 px below 768 px (no zoom on focus), dialogs fit and scroll within the
+  viewport, the dashboard drawer has a close button, Escape and focus handling, stacked admin tables name each
+  value, and long text wraps. Desktop layout and the visual identity are unchanged.
+
+## D-056 Responsive layout rules and Create Survey workspace - Implemented (2026-12-05, post-evaluation refinement; not deployed)
+- **Release finding:** D-054 and D-055 were never in production. Pull request 1 stayed open; its green CI run was a
+  pull-request run, which by design does not deploy (D-052). Production reported release `1ac515f`.
+- **Shared rules:** admin and creator tables switch between table and stacked rows by the width of their own box
+  (container queries, 56rem and 48rem), so the dashboard sidebar is counted; at 1024 px the membership table had
+  crushed email addresses and cut off Delete. Stacked rows use aligned two- or four-column fields. Metrics are two
+  per row on phones; toolbar filters sit two per line; dashboard content is capped at 96rem.
+- **Create Survey:** a setup bar (organization and start method); manual creation beside a short next-steps list;
+  GENES as brief on the left and loading, placeholder or draft preview on the right from 1024 px, stacked below.
+  The disclaimer is compact and keeps the accuracy, privacy and nothing-saved statements. Functions, validation,
+  cooldowns and API calls are unchanged; the draft is still edited in the builder.
+- **Phones:** survey lists are horizontal rows; long titles are clamped on the carousel card (full on the detail
+  page) and no longer overlap its labels; the carousel keeps its dots on one scrolling line and adds a position count;
+  detail, questionnaire, account, builder and dialogs are tighter. The settings save bar is pinned only while there
+  are unsaved changes.
+- **Not changed:** backend, API, data, eligibility, results rules, GENES configuration, visual identity.
+- **Verification limits:** Chromium emulation only; no physical iOS or Android device.

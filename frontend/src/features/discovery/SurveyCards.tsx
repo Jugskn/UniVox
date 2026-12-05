@@ -89,9 +89,10 @@ function SurveyCardView({ survey, results }: { survey: PublicSurvey; results: Re
         key={survey.id}
         seed={survey.id}
         cover={survey.cover}
-        className="h-44 sm:h-52 lg:h-48 xl:h-56"
+        // A minimum, not a fixed height: a long title grows the cover instead of covering the pills.
+        className="flex min-h-[clamp(10rem,30svh,15rem)] flex-col md:min-h-72 lg:min-h-48 xl:min-h-56 2xl:min-h-72"
       >
-        <div className="absolute inset-x-3 top-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="relative flex flex-wrap items-center justify-between gap-2 p-3">
           <GlassStatusPill status={survey.status} />
           {range && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-forest-950/75 px-3 py-1 text-xs font-medium text-white ring-1 ring-white/15 backdrop-blur">
@@ -101,14 +102,14 @@ function SurveyCardView({ survey, results }: { survey: PublicSurvey; results: Re
         </div>
         <h2
           id={`card-${survey.id}`}
-          className="absolute inset-x-4 bottom-3 font-display text-xl leading-snug font-semibold text-white drop-shadow sm:text-2xl"
+          className="relative mx-4 mt-auto mb-3 line-clamp-3 font-display text-lg leading-snug font-semibold wrap-anywhere text-white drop-shadow sm:text-2xl"
         >
           <Link to={`/surveys/${survey.id}`} className="rounded after:absolute after:inset-0 hover:underline">
             {survey.title}
           </Link>
         </h2>
       </SurveyCover>
-      <div className="space-y-4 p-4">
+      <div className="space-y-3 p-3.5 sm:p-4">
         {preview ? (
           <div>
             <p className="sr-only">Current results for: {preview.prompt}</p>
@@ -134,7 +135,9 @@ function SurveyCardView({ survey, results }: { survey: PublicSurvey; results: Re
           </div>
         ) : (
           <div className="space-y-2 text-sm text-white/85">
-            {survey.description && <p className="line-clamp-3">{survey.description}</p>}
+            {survey.description && (
+              <p className="line-clamp-2 wrap-anywhere sm:line-clamp-3">{survey.description}</p>
+            )}
             <p className="text-xs text-white/65">{survey.eligibility.label}</p>
             {results?.suppressed && (
               <p className="text-xs text-white/65">
@@ -173,7 +176,7 @@ export function SideSurveyCard({ survey }: { survey: PublicSurvey }) {
         </span>
       </SurveyCover>
       <div className="space-y-3 p-4">
-        <p className="line-clamp-3 text-base leading-snug text-white">{survey.title}</p>
+        <p className="line-clamp-3 text-base leading-snug wrap-anywhere text-white">{survey.title}</p>
         <p className="flex items-center gap-1.5 text-xs text-white/70">
           <ListChecks aria-hidden className="size-4" /> {survey.question_count} question
           {survey.question_count === 1 ? "" : "s"}
@@ -189,16 +192,19 @@ export function SurveyTile({ survey }: { survey: PublicSurvey }) {
   const p = survey.viewer_participation;
   return (
     <article
-      className="glass group relative flex w-full flex-col overflow-hidden rounded-2xl"
+      className="glass group relative flex w-full overflow-hidden rounded-2xl sm:flex-col"
       aria-labelledby={`tile-${survey.id}`}
     >
-      <SurveyCover seed={survey.id} cover={survey.cover} className="h-36">
-        <div className="absolute top-3 left-3">
+      <SurveyCover seed={survey.id} cover={survey.cover} className="w-28 shrink-0 sm:h-36 sm:w-auto">
+        <div className="absolute top-2 left-1.5 max-sm:*:gap-1 max-sm:*:px-2 max-sm:*:text-[0.6875rem] sm:top-3 sm:left-3">
           <GlassStatusPill status={survey.status} />
         </div>
       </SurveyCover>
-      <div className="flex flex-1 flex-col gap-2 p-4">
-        <h3 id={`tile-${survey.id}`} className="font-display text-base leading-snug font-semibold">
+      <div className="flex min-w-0 flex-1 flex-col gap-1 p-3 sm:gap-2 sm:p-4">
+        <h3
+          id={`tile-${survey.id}`}
+          className="line-clamp-3 font-display text-sm leading-snug font-semibold wrap-anywhere sm:line-clamp-none sm:text-base"
+        >
           <Link to={`/surveys/${survey.id}`} className="after:absolute after:inset-0 group-hover:underline">
             {survey.title}
           </Link>
@@ -207,9 +213,11 @@ export function SurveyTile({ survey }: { survey: PublicSurvey }) {
           {survey.organization_detail.name}
           {range && ` · ${range}`}
         </p>
-        <p className="line-clamp-2 text-sm text-white/80">{survey.description}</p>
-        <div className="mt-auto flex flex-wrap items-center gap-2 pt-2 text-xs">
-          <span className="rounded-full bg-white/10 px-2.5 py-1 text-white/85">
+        <p className="line-clamp-1 text-xs wrap-anywhere text-white/80 sm:line-clamp-2 sm:text-sm">
+          {survey.description}
+        </p>
+        <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1 text-xs sm:gap-2 sm:pt-2">
+          <span className="rounded-lg bg-white/10 px-2 py-0.5 text-white/85 sm:rounded-full sm:px-2.5 sm:py-1">
             {survey.eligibility.label}
           </span>
           {p && p !== "NOT_PARTICIPATED" && (

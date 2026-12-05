@@ -84,7 +84,7 @@ export function LoginPage() {
           Sign in
         </Button>
       </form>
-      <div className="mt-6 flex flex-wrap justify-between gap-2 text-sm">
+      <div className="mt-4 flex flex-wrap justify-between gap-x-4 text-sm [&>a]:inline-flex [&>a]:min-h-10 [&>a]:items-center">
         <Link to="/forgot-password" className="text-leaf-300 underline-offset-2 hover:underline">
           Forgot password?
         </Link>

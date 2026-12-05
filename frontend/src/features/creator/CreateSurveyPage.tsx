@@ -12,6 +12,13 @@ import { Field, Input, Select, Textarea } from "@/components/ui/Form";
 import { cn } from "@/lib/format";
 import { GenesPanel } from "./GenesPanel";
 
+const NEXT_STEPS = [
+  ["Add questions", "Choice, rating and written answers."],
+  ["Set audience and results", "Who can answer, who sees results and when."],
+  ["Add a cover", "Optional; a branded card is used otherwise."],
+  ["Preview and publish", "Publish now or schedule an opening time."],
+] as const;
+
 /** Start a draft by hand, or have GENES draft one to review. Either way it lands in the builder. */
 export function CreateSurveyPage() {
   const { me } = useAuth();
@@ -20,6 +27,9 @@ export function CreateSurveyPage() {
   const [picked, setOrganization] = useState("");
   const organization = picked || (orgs[0]?.id ?? "");
   const [mode, setMode] = useState<"scratch" | "genes">("scratch");
+  // Once opened, GENES stays mounted (hidden), so switching to manual creation and back keeps
+  // the brief, the generated draft and any cooldown.
+  const [genesOpened, setGenesOpened] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const create = useMutation({
@@ -30,12 +40,13 @@ export function CreateSurveyPage() {
   const fe = create.error instanceof ApiError ? create.error.fieldErrors : {};
 
   return (
-    <>
+    <div className="mx-auto max-w-7xl">
       <PageHeader
         title="Create Survey"
         subtitle="Start a draft. You can add questions, a cover and audience settings before publishing."
       />
-      <div className="panel max-w-2xl space-y-5 p-6">
+      {/* Setup bar: who it is for and how to start, in one line on wide screens. */}
+      <div className="panel mb-3 grid gap-3 p-3 sm:mb-4 lg:grid-cols-[minmax(0,23rem)_minmax(0,1fr)] lg:items-end lg:gap-4 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <Field label="Organization" required error={fe.organization}>
           {({ id, describedBy, invalid }) => (
             <Select
@@ -53,7 +64,7 @@ export function CreateSurveyPage() {
             </Select>
           )}
         </Field>
-        <div role="group" aria-label="How do you want to start?" className="grid gap-3 sm:grid-cols-2">
+        <div role="group" aria-label="How do you want to start?" className="grid grid-cols-2 gap-2 sm:gap-3">
           {(
             [
               ["scratch", "Start from scratch", "Name it and add your own questions."],
@@ -68,18 +79,27 @@ export function CreateSurveyPage() {
               key={value}
               type="button"
               aria-pressed={mode === value}
-              onClick={() => setMode(value)}
+              onClick={() => {
+                setMode(value);
+                if (value === "genes") setGenesOpened(true);
+              }}
               className={cn(
-                "rounded-xl border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-600",
-                mode === value ? "border-leaf-600 bg-leaf-50" : "border-mist-200 bg-white hover:bg-mist-100",
+                "flex min-h-11 flex-col justify-center rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-600",
+                mode === value
+                  ? "border-leaf-700 bg-emerald-50 ring-1 ring-leaf-700"
+                  : "border-mist-200 bg-white hover:bg-mist-100",
               )}
             >
-              <span className="block text-sm font-semibold text-ink-900">{label}</span>
-              <span className="mt-0.5 block text-xs text-ink-600">{hint}</span>
+              <span className="block text-sm leading-tight font-semibold text-ink-900">{label}</span>
+              <span className="mt-0.5 block text-xs text-ink-700 max-sm:sr-only lg:max-xl:sr-only">
+                {hint}
+              </span>
             </button>
           ))}
         </div>
-        {mode === "genes" ? (
+      </div>
+      {genesOpened && (
+        <div hidden={mode !== "genes"}>
           <GenesPanel
             organization={organization}
             onAccepted={(s) =>
@@ -88,10 +108,14 @@ export function CreateSurveyPage() {
                 state: { created: true, generated: true },
               })
             }
+            onCreateManually={() => setMode("scratch")}
           />
-        ) : (
+        </div>
+      )}
+      {mode === "scratch" && (
+        <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
           <form
-            className="space-y-5"
+            className="panel space-y-4 p-3 sm:p-5"
             noValidate
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
@@ -128,7 +152,7 @@ export function CreateSurveyPage() {
               {({ id, describedBy, invalid }) => (
                 <Textarea
                   id={id}
-                  rows={4}
+                  rows={5}
                   maxLength={2000}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
@@ -143,8 +167,29 @@ export function CreateSurveyPage() {
               </Button>
             </div>
           </form>
-        )}
-      </div>
-    </>
+          <aside aria-labelledby="next-steps" className="panel hidden p-5 text-sm text-ink-700 lg:block">
+            <h2 id="next-steps" className="font-semibold text-ink-900">
+              After you create the draft
+            </h2>
+            <ol className="mt-3 space-y-3">
+              {NEXT_STEPS.map(([step, detail], i) => (
+                <li key={step} className="flex gap-3">
+                  <span
+                    aria-hidden
+                    className="flex size-6 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-xs font-semibold text-leaf-800"
+                  >
+                    {i + 1}
+                  </span>
+                  <span>
+                    <span className="block font-medium text-ink-900">{step}</span>
+                    <span className="text-xs text-ink-500">{detail}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </aside>
+        </div>
+      )}
+    </div>
   );
 }

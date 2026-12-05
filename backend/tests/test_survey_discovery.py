@@ -290,6 +290,29 @@ def test_chronological_order_filters_search_and_pagination(survey_env, make_user
     assert page["next"]
 
 
+def test_newest_publication_first_with_a_stable_tie_break(survey_env):
+    """The home carousel's order (D-055): by publication time, equal times by id."""
+    from apps.surveys.models import Survey
+
+    org, creator = survey_env.org, survey_env.creator
+    now = timezone.now()
+    first = published(org, creator, title="First")
+    upcoming = scheduled(org, creator, title="Upcoming")
+    twins = [published(org, creator, title=f"Twin {n}") for n in range(3)]
+    make_draft(org, creator, title="Draft")
+    Survey.objects.filter(pk=first.pk).update(published_at=now - timedelta(days=2))
+    Survey.objects.filter(pk__in=[s.pk for s in twins]).update(published_at=now - timedelta(days=1))
+    Survey.objects.filter(pk=upcoming.pk).update(published_at=now)
+
+    client = survey_env.client("anonymous")
+    params = {"ordering": "-published_at", "status": ["ACTIVE", "SCHEDULED"]}
+    expected = [str(upcoming.pk), *sorted(str(s.pk) for s in twins), str(first.pk)]
+    assert ids(client.get(LIST, params)) == expected
+    # Pages of one never repeat or skip a survey that shares its timestamp.
+    paged = [ids(client.get(LIST, {**params, "page_size": 1, "page": n}))[0] for n in range(1, 6)]
+    assert paged == expected
+
+
 def test_discovery_query_count_is_bounded(survey_env, django_assert_max_num_queries):
     for _ in range(5):
         published(survey_env.org, survey_env.creator)

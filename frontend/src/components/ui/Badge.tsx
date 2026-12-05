@@ -74,7 +74,7 @@ export function GlassStatusPill({ status }: { status: SurveyStatus }) {
           ? "Closed"
           : STATUS_LABEL[status];
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-forest-950/75 px-3 py-1 text-xs font-semibold text-white ring-1 ring-white/15 backdrop-blur">
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-forest-950/75 px-3 py-1 text-xs font-semibold whitespace-nowrap text-white ring-1 ring-white/15 backdrop-blur">
       {status === "ACTIVE" ? (
         <span aria-hidden className="size-2.5 rounded-full bg-leaf-400 shadow-[0_0_8px] shadow-leaf-400" />
       ) : (

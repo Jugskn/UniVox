@@ -109,7 +109,7 @@ export function SurveyBuilderPage() {
     <>
       <Link
         to="/creator/surveys"
-        className="mb-3 inline-flex items-center gap-1 text-sm text-ink-500 hover:text-ink-900"
+        className="mb-1 inline-flex min-h-10 items-center gap-1 text-sm text-ink-500 hover:text-ink-900"
       >
         <ArrowLeft aria-hidden className="size-4" /> My Surveys
       </Link>
@@ -212,7 +212,7 @@ export function SurveyBuilderPage() {
       <div
         role="tablist"
         aria-label="Survey builder"
-        className="mb-4 flex gap-1 overflow-x-auto border-b border-mist-200"
+        className="mb-3 flex border-b border-mist-200 sm:mb-4 sm:gap-1"
       >
         {(
           [
@@ -230,7 +230,7 @@ export function SurveyBuilderPage() {
             aria-selected={tab === key}
             onClick={() => setTab(key)}
             className={cn(
-              "-mb-px border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap",
+              "-mb-px min-h-10 flex-1 border-b-2 px-1.5 py-2 text-[0.8125rem] leading-tight font-medium sm:flex-none sm:px-3 sm:text-sm",
               tab === key
                 ? "border-leaf-600 text-ink-900"
                 : "border-transparent text-ink-500 hover:text-ink-900",
@@ -240,7 +240,7 @@ export function SurveyBuilderPage() {
           </button>
         ))}
       </div>
-      <div className="panel p-5" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+      <div className="panel p-3 sm:p-5" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === "questions" &&
           (questions.isPending ? (
             <Spinner />
@@ -276,7 +276,7 @@ export function SurveyBuilderPage() {
       >
         <div className="space-y-3 text-sm">
           {readiness.data && <ReadinessSummary readiness={readiness.data} compact />}
-          <dl className="grid gap-2 sm:grid-cols-2">
+          <dl className="grid grid-cols-2 gap-2 wrap-break-word">
             <div>
               <dt className="text-ink-500">Opens</dt>
               <dd>{willSchedule ? formatDateTime(s.starts_at) : "Immediately"}</dd>

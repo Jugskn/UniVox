@@ -20,7 +20,7 @@ const STATUSES = [
   { value: "CLOSED", label: "Closed" },
 ];
 const ORDERINGS = [
-  { value: "", label: "Start date (default)" },
+  { value: "", label: "Start date" },
   { value: "-starts_at", label: "Newest start first" },
   { value: "ends_at", label: "Closing soonest" },
   { value: "title", label: "Title A–Z" },
@@ -69,19 +69,19 @@ export function BrowsePage() {
     "min-h-11 rounded-xl border border-white/20 bg-forest-950/50 px-3 text-sm text-white focus:border-leaf-400 focus:outline-none";
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <h1 className="font-display text-2xl font-semibold">Browse surveys</h1>
+    <div className="mx-auto max-w-6xl px-3 py-4 sm:px-6 sm:py-8">
+      <h1 className="font-display text-xl font-semibold sm:text-2xl">Browse surveys</h1>
       <p className="mt-1 text-sm text-white/75">Search by title, description or organization.</p>
 
       <form
-        className="glass mt-6 grid gap-3 rounded-2xl p-4 md:grid-cols-[1fr_auto_auto]"
+        className="glass mt-3 grid grid-cols-2 gap-2 rounded-2xl p-3 sm:mt-6 sm:gap-3 sm:p-4 md:grid-cols-[1fr_auto_auto]"
         role="search"
         onSubmit={(e) => {
           e.preventDefault();
           update({ search: draft.trim() || null });
         }}
       >
-        <div className="flex gap-2">
+        <div className="col-span-2 flex gap-2 md:col-span-1">
           <label htmlFor={ids.search} className="sr-only">
             Search surveys
           </label>
@@ -91,20 +91,20 @@ export function BrowsePage() {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Search surveys"
-            className={cn(control, "w-full placeholder:text-white/50")}
+            className={cn(control, "w-full min-w-0 placeholder:text-white/50")}
             maxLength={200}
           />
           <Button type="submit" variant="primary" icon={<Search aria-hidden className="size-4" />}>
             Search
           </Button>
         </div>
-        <div>
+        <div className="col-span-1 max-[22.5rem]:col-span-2 md:col-span-1">
           <label htmlFor={ids.lang} className="sr-only">
             Language
           </label>
           <select
             id={ids.lang}
-            className={control}
+            className={cn(control, "w-full")}
             value={language}
             onChange={(e) => update({ language: e.target.value || null })}
           >
@@ -114,13 +114,13 @@ export function BrowsePage() {
             <option value="ceb">Cebuano</option>
           </select>
         </div>
-        <div>
+        <div className="col-span-1 max-[22.5rem]:col-span-2 md:col-span-1">
           <label htmlFor={ids.order} className="sr-only">
             Sort by
           </label>
           <select
             id={ids.order}
-            className={control}
+            className={cn(control, "w-full")}
             value={ordering}
             onChange={(e) => update({ ordering: e.target.value || null })}
           >
@@ -131,7 +131,7 @@ export function BrowsePage() {
             ))}
           </select>
         </div>
-        <fieldset className="flex flex-wrap items-center gap-2 md:col-span-3">
+        <fieldset className="col-span-2 flex flex-wrap items-center gap-2 md:col-span-3">
           <legend className="sr-only">Status</legend>
           {STATUSES.map((s) => {
             const on = statuses.includes(s.value);
@@ -166,7 +166,7 @@ export function BrowsePage() {
         </fieldset>
       </form>
 
-      <div className="mt-6" aria-live="polite" aria-busy={query.isFetching}>
+      <div className="mt-4 sm:mt-6" aria-live="polite" aria-busy={query.isFetching}>
         {query.isPending && <PageLoader label="Loading surveys" />}
         {query.isError && <ErrorState dark error={query.error} onRetry={() => query.refetch()} />}
         {query.data && (
@@ -179,7 +179,7 @@ export function BrowsePage() {
                 Try a different search or remove filters.
               </EmptyState>
             ) : (
-              <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
                 {query.data.results.map((s) => (
                   <li key={s.id} className="flex">
                     <SurveyTile survey={s} />

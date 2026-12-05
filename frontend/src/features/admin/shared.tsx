@@ -117,7 +117,7 @@ export function Pager({
     <nav aria-label="Pagination" className="mt-4 flex items-center justify-end gap-3 text-sm">
       <button
         type="button"
-        className="rounded-full px-3 py-1 hover:bg-mist-100 disabled:opacity-40"
+        className="min-h-10 rounded-full px-3 py-1 hover:bg-mist-100 disabled:opacity-40"
         disabled={page <= 1}
         onClick={() => onPage(page - 1)}
       >
@@ -128,7 +128,7 @@ export function Pager({
       </span>
       <button
         type="button"
-        className="rounded-full px-3 py-1 hover:bg-mist-100 disabled:opacity-40"
+        className="min-h-10 rounded-full px-3 py-1 hover:bg-mist-100 disabled:opacity-40"
         disabled={page >= pages}
         onClick={() => onPage(page + 1)}
       >
@@ -139,7 +139,12 @@ export function Pager({
 }
 
 export function Toolbar({ children }: { children: ReactNode }) {
-  return <div className="mb-4 flex flex-wrap items-end gap-3">{children}</div>;
+  // Phones: the first control takes a full line and the filters sit two to a line.
+  return (
+    <div className="mb-3 grid grid-cols-2 items-end gap-2 *:min-w-0 max-sm:[&_select]:w-full max-sm:[&>:first-child]:col-span-2 sm:mb-4 sm:flex sm:flex-wrap sm:gap-3">
+      {children}
+    </div>
+  );
 }
 
 export function SearchBox({
@@ -162,7 +167,7 @@ export function SearchBox({
         placeholder={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="min-h-10 w-64 max-w-full rounded-xl border border-mist-200 bg-white px-3 text-sm"
+        className="min-h-10 w-full rounded-xl border border-mist-200 bg-white px-3 text-sm sm:w-64"
       />
     </div>
   );
@@ -200,7 +205,7 @@ export function FilterSelect({
   );
 }
 
-/** Responsive table: a real table from md up, stacked cards below. */
+/** Responsive table: a real table when its box is at least 56rem wide, stacked rows otherwise. */
 export function Table({
   caption,
   head,
@@ -213,10 +218,13 @@ export function Table({
   className?: string;
 }) {
   return (
-    <div className={cn("panel overflow-hidden", className)}>
-      <table className="w-full text-left text-sm">
+    <div className={cn("panel @container overflow-hidden", className)}>
+      <table
+        className="stack-table w-full text-left text-sm wrap-break-word"
+        style={Object.fromEntries(head.map((h, i) => [`--c${i + 1}`, h ? JSON.stringify(`${h}: `) : '""']))}
+      >
         <caption className="sr-only">{caption}</caption>
-        <thead className="hidden bg-mist-50 text-xs text-ink-500 md:table-header-group">
+        <thead className="hidden bg-mist-50 text-xs text-ink-500 @4xl:table-header-group">
           <tr>
             {head.map((h, i) => (
               <th key={i} scope="col" className="px-4 py-3 font-medium">
@@ -231,8 +239,9 @@ export function Table({
   );
 }
 
-export const rowClass = "flex flex-col gap-1.5 px-4 py-3 md:table-row md:p-0";
-export const cellClass = "md:px-4 md:py-3 align-top";
+export const rowClass =
+  "flex flex-row flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 @4xl:table-row @4xl:p-0";
+export const cellClass = "@4xl:px-4 @4xl:py-3 align-top";
 
 export function humanize(code: string): string {
   return code.replace(/[._]/g, " ").replace(/\b\w/, (c) => c.toUpperCase());

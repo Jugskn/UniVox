@@ -140,6 +140,71 @@
   }
 }
 
+/* Phones (unlayered, so it wins over text-size utilities): iOS zooms the page when a focused
+   field is smaller than 16px. */
+@media (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+}
+
+/* A modal dialog is the only thing that scrolls while it is open. */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
+/* Admin tables stack each row while their own box is narrow (a container query, so the dashboard
+   sidebar is taken into account); every value keeps its column name (--c2 … --c8,
+   set by the Table component). The first cell heads the row; short values share lines. */
+@container (36rem <= width < 56rem) {
+  .stack-table tbody tr > :nth-child(n + 2) {
+    flex-basis: calc(25% - 0.75rem) !important;
+  }
+}
+
+@container (width < 56rem) {
+  .stack-table tbody tr > :first-child {
+    flex-basis: 100%;
+  }
+  /* Two aligned columns; a value too long for half a line takes the whole line. */
+  .stack-table tbody tr > :not(:first-child) {
+    flex: 1 1 calc(50% - 0.5rem);
+    max-width: 100%;
+  }
+  .stack-table tbody tr > :empty {
+    display: none;
+  }
+  .stack-table tbody tr > :nth-child(2)::before {
+    content: var(--c2, "");
+  }
+  .stack-table tbody tr > :nth-child(3)::before {
+    content: var(--c3, "");
+  }
+  .stack-table tbody tr > :nth-child(4)::before {
+    content: var(--c4, "");
+  }
+  .stack-table tbody tr > :nth-child(5)::before {
+    content: var(--c5, "");
+  }
+  .stack-table tbody tr > :nth-child(6)::before {
+    content: var(--c6, "");
+  }
+  .stack-table tbody tr > :nth-child(7)::before {
+    content: var(--c7, "");
+  }
+  .stack-table tbody tr > :nth-child(8)::before {
+    content: var(--c8, "");
+  }
+  .stack-table tbody tr > ::before {
+    color: var(--color-ink-500);
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: pre;
+  }
+}
+
 /* Carousel (desktop): the new main card slides in from the side it came from. */
 @keyframes carousel-enter-next {
   from {

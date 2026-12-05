@@ -35,7 +35,7 @@ export function ReportsPage() {
       <div
         role="tablist"
         aria-label="Reports"
-        className="mb-4 flex gap-1 overflow-x-auto border-b border-mist-200"
+        className="mb-3 flex flex-wrap gap-x-1 border-b border-mist-200 sm:mb-4"
       >
         {TABS.map((t) => (
           <button

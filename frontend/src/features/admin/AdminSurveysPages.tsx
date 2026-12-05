@@ -105,9 +105,9 @@ export function AdminSurveysPage() {
 
 function Band({ label, band }: { label: string; band: CountBand | undefined }) {
   return (
-    <div className="panel p-4">
-      <p className="text-xs text-ink-500">{label}</p>
-      <p className="font-display text-2xl font-semibold">
+    <div className="panel p-2.5 sm:p-4">
+      <p className="text-xs leading-snug text-ink-500">{label}</p>
+      <p className="font-display text-base font-semibold sm:text-2xl">
         {band ? (band.suppressed || band.count == null ? `Fewer than ${band.minimum}` : band.count) : "…"}
       </p>
     </div>
@@ -166,7 +166,7 @@ export function AdminSurveyDetailPage() {
     <>
       <Link
         to="/admin/surveys"
-        className="mb-3 inline-flex items-center gap-1 text-sm text-ink-500 hover:text-ink-900"
+        className="mb-1 inline-flex min-h-10 items-center gap-1 text-sm text-ink-500 hover:text-ink-900"
       >
         <ArrowLeft aria-hidden className="size-4" /> Surveys
       </Link>
@@ -178,7 +178,7 @@ export function AdminSurveyDetailPage() {
           </span>
         }
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {status === "ACTIVE" && (
               <Button
                 size="sm"
@@ -216,7 +216,7 @@ export function AdminSurveyDetailPage() {
           Kept with its original schedule until a retention policy is approved.
         </Alert>
       )}
-      <dl className="panel mb-6 grid gap-4 p-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
+      <dl className="panel mb-4 grid grid-cols-2 gap-3 p-3 text-sm wrap-break-word sm:mb-6 sm:gap-4 sm:p-5 lg:grid-cols-4">
         <div>
           <dt className="text-ink-500">Opens</dt>
           <dd>{formatDateTime(s.starts_at)}</dd>
@@ -259,7 +259,7 @@ export function AdminSurveyDetailPage() {
             Participation (privacy-banded)
           </h2>
           {participation.isError && <ErrorState error={participation.error} />}
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
             <Band label="Counted respondents" band={participation.data?.respondents} />
             <Band label="Withdrawn" band={participation.data?.withdrawn} />
             <Band label="Revised" band={participation.data?.revised} />
