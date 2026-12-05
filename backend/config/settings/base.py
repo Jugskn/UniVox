@@ -288,8 +288,10 @@ SPECTACULAR_SETTINGS = {
         "authentication, membership records, roles, audit, organizations and privacy. "
         "Phase 2 adds survey authoring, publication, lifecycle, discovery and eligibility. "
         "Phase 3 adds anonymous participation, privacy-preserving results (withheld below five "
-        "respondents), text moderation and maintenance oversight. Live notifications use the "
-        "WebSocket /ws/v1/surveys/{id}/results/ (see docs/API.md); it is not part of this schema."
+        "respondents), text moderation and maintenance oversight. GENES drafts surveys through "
+        "Google Gemini or Groq with automatic failover; a draft is never saved automatically. "
+        "Live notifications use the WebSocket /ws/v1/surveys/{id}/results/ (see docs/API.md); "
+        "it is not part of this schema."
     ),
     "VERSION": "1.0.0-phase3",
     "SERVE_INCLUDE_SCHEMA": False,

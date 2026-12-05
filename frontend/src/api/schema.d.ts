@@ -931,6 +931,7 @@ export interface paths {
             cookie?: never;
         };
         /**
+         * Active colleges for survey eligibility rules
          * @description Code and name of every active college, for the survey builder's eligibility picker.
          *
          *     Creators set ``eligible_colleges`` by code, but the college list was only exposed under
@@ -1194,7 +1195,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Active colleges for survey eligibility rules
+         * Draft a survey with GENES (nothing is saved)
          * @description GENES: draft a survey with AI. Returns an unsaved draft; nothing is created.
          */
         post: operations["creator_surveys_generate_create"];

@@ -683,3 +683,8 @@ Made after the academic evaluation; its questionnaires, logs, workbooks and resu
 - [ ] **OWNER:** set the Render variables (`docs/DEPLOYMENT.md` 4.7), pull request, deploy, verify one production
       generation and its `provider=` log line. Groq from Render is unverified until then.
 - [ ] **OWNER:** have a native Cebuano and Filipino speaker review sample Groq drafts.
+
+## Final refinement: authentication pages and release preparation (D-058, 2026-12-05; **not deployed**)
+- [x] Compact sign-in, registration and recovery pages; focused tests; lint, format, types, unit tests and build.
+- [x] Full backend suite in an isolated stack; OpenAPI export regenerated.
+- [ ] **OWNER:** push, pull request, CI, merge, deploy, then check sign-in, registration and recovery on the live site.

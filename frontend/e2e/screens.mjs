@@ -15,7 +15,7 @@ for (const vp of [
   page.on("console", (m) => m.type() === "error" && console.log(`[console ${vp.name}]`, m.text()));
   if (signedIn) {
     await page.goto(`${base}/login`);
-    await page.getByLabel("University email").fill(maybeEmail);
+    await page.getByLabel("Email address").fill(maybeEmail);
     await page.getByLabel("Password").fill(maybePw);
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.waitForURL((u) => !u.pathname.startsWith("/login"));

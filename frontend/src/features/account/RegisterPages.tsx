@@ -11,10 +11,7 @@ export function RegisterPage() {
   // Completing registration does not sign in; the profile is only used for the message.
   const [created, setCreated] = useState<Me | null>(null);
   return (
-    <AuthLayout
-      title="Create your account"
-      subtitle="Verify your university email with a one-time code. Your college, year level and member type come from the university's records, not from this form."
-    >
+    <AuthLayout title="Create an account" subtitle="Register using your university email.">
       <OtpFlow
         requestOtp={authApi.registerRequestOtp}
         verifyOtp={authApi.registerVerifyOtp}
@@ -22,6 +19,8 @@ export function RegisterPage() {
           setCreated(await authApi.registerComplete(ticket, password, name || undefined));
         }}
         withDisplayName
+        emailHint="We'll send a 6-digit verification code to your @cmu.edu.ph address."
+        footer={{ prompt: "Already registered?", link: "Sign in" }}
         sentNotice="If this address can register, we sent a 6-digit code to"
         completeLabel="Create account"
         done={
@@ -33,7 +32,7 @@ export function RegisterPage() {
             <p className="text-sm text-white/80">
               {created?.membership
                 ? "Your university membership record is linked, so you can answer surveys you are eligible for."
-                : "No active membership record is linked to this email yet. You can browse surveys; answering needs a membership record managed by the administrators."}
+                : "No active membership record is linked to this email yet. You can browse surveys; answering needs a membership record."}
             </p>
             <ButtonLink to="/login" className="w-full">
               Sign in
@@ -47,15 +46,14 @@ export function RegisterPage() {
 
 export function ForgotPasswordPage() {
   return (
-    <AuthLayout
-      title="Reset your password"
-      subtitle="We will email a one-time code to your university address."
-    >
+    <AuthLayout title="Reset your password" subtitle="Recover your account using your university email.">
       <OtpFlow
         requestOtp={authApi.recoveryRequestOtp}
         verifyOtp={authApi.recoveryVerifyOtp}
         complete={(ticket, password) => authApi.recoveryComplete(ticket, password)}
         withDisplayName={false}
+        emailHint="We'll send a 6-digit verification code to this address."
+        footer={{ prompt: "Remembered your password?", link: "Sign in" }}
         sentNotice="If an account exists, we sent a 6-digit code to"
         completeLabel="Set new password"
         done={
@@ -64,9 +62,7 @@ export function ForgotPasswordPage() {
             <p className="font-display text-xl font-semibold" role="status">
               Password changed
             </p>
-            <p className="text-sm text-white/80">
-              For your security, every existing session of this account was signed out.
-            </p>
+            <p className="text-sm text-white/80">All existing sessions of this account were signed out.</p>
             <ButtonLink to="/login" className="w-full">
               Sign in
             </ButtonLink>

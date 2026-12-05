@@ -65,7 +65,7 @@ class CreatorCollegeSerializer(serializers.ModelSerializer):
         fields = ["code", "name"]
 
 
-@extend_schema(tags=CREATOR_TAGS, summary="Active colleges for survey eligibility rules")
+@extend_schema(tags=CREATOR_TAGS, summary="Draft a survey with GENES (nothing is saved)")
 class GenerateSurveyView(generics.GenericAPIView):
     """GENES: draft a survey with AI. Returns an unsaved draft; nothing is created."""
 
@@ -108,6 +108,7 @@ class GenerateSurveyView(generics.GenericAPIView):
         return response
 
 
+@extend_schema(tags=CREATOR_TAGS, summary="Active colleges for survey eligibility rules")
 class CreatorCollegeListView(generics.ListAPIView):
     """Code and name of every active college, for the survey builder's eligibility picker.
 

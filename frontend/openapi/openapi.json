@@ -3,7 +3,7 @@
     "info": {
         "title": "UniVox API",
         "version": "1.0.0-phase3",
-        "description": "UniVox: A Web-Based Campus Survey and Polling Platform. Phase 1 covers health, authentication, membership records, roles, audit, organizations and privacy. Phase 2 adds survey authoring, publication, lifecycle, discovery and eligibility. Phase 3 adds anonymous participation, privacy-preserving results (withheld below five respondents), text moderation and maintenance oversight. Live notifications use the WebSocket /ws/v1/surveys/{id}/results/ (see docs/API.md); it is not part of this schema."
+        "description": "UniVox: A Web-Based Campus Survey and Polling Platform. Phase 1 covers health, authentication, membership records, roles, audit, organizations and privacy. Phase 2 adds survey authoring, publication, lifecycle, discovery and eligibility. Phase 3 adds anonymous participation, privacy-preserving results (withheld below five respondents), text moderation and maintenance oversight. GENES drafts surveys through Google Gemini or Groq with automatic failover; a draft is never saved automatically. Live notifications use the WebSocket /ws/v1/surveys/{id}/results/ (see docs/API.md); it is not part of this schema."
     },
     "paths": {
         "/api/v1/accreditation-requests/": {
@@ -3383,8 +3383,9 @@
             "get": {
                 "operationId": "creator_colleges_list",
                 "description": "Code and name of every active college, for the survey builder's eligibility picker.\n\nCreators set ``eligible_colleges`` by code, but the college list was only exposed under\n``/admin/``. Read-only reference data: no membership records and no counts. Active\ncreators only (administrators use ``/admin/colleges/``). Not paginated.",
+                "summary": "Active colleges for survey eligibility rules",
                 "tags": [
-                    "creator"
+                    "creator: surveys"
                 ],
                 "security": [
                     {
@@ -4304,7 +4305,7 @@
             "post": {
                 "operationId": "creator_surveys_generate_create",
                 "description": "GENES: draft a survey with AI. Returns an unsaved draft; nothing is created.",
-                "summary": "Active colleges for survey eligibility rules",
+                "summary": "Draft a survey with GENES (nothing is saved)",
                 "tags": [
                     "creator: surveys"
                 ],
